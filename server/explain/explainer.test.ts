@@ -275,64 +275,90 @@ async function reviewSetup() {
   return { ...s, clock, lines, boards, wait };
 }
 
-test("after the game she reviews it on the board, moment by moment, when she's quiet", async () => {
+test("after the game she goes through it on the board from the start, stopping at each important moment", async () => {
   const { clock, lines, boards, wait, explainer } = await reviewSetup();
   assert.equal(explainer.reviewing(), true, "the next game waits for the review");
   assert.equal(lines.length, 0, "not straight away: her game-end line first");
   await wait(7_000);
   assert.equal(lines.length, 0, "she's still talking");
   assert.equal(boards.length, 0);
+  /** She says the line on the board now, and stops. */
+  const sayIt = async () => {
+    clock.talking = true;
+    await wait(2_000);
+    clock.talking = false;
+    await wait(1_000);
+    await wait(2_000);
+  };
+  /** The board plays the stretch on it now (no line). */
+  const playIt = async () => {
+    const b = boards.at(-1)!;
+    assert.equal(b.speech, undefined, "nothing said meanwhile");
+    await wait((b.frames.length - 1) * b.gapMs + 700);
+  };
 
-  // The intro, on the final position.
+  // The intro, on the starting position.
   clock.quiet = true;
   await wait(3_000);
   assert.equal(lines.length, 1);
   assert.equal(lines[0].kind, "review");
-  assert.equal(lines[0].id, "review_g1_0");
   assert.equal(lines[0].text, "Time to learn from that game. I found one moment worth a look. Let's go from the start.");
-  assert.equal(boards.length, 1);
-  assert.equal(boards[0]?.fen, fenAfter([...ITALIAN, "Ba6", "bxa6", "Bg5"]));
+  assert.equal(boards[0]?.frames[0].fen, fenAfter([]));
+  assert.equal(boards[0]?.speech, lines[0].boardKey, "the board follows her line");
 
-  // The moment stays up while she talks, and a little after.
-  clock.talking = true;
-  await wait(10_000);
-  assert.equal(lines.length, 1, "she's still saying it");
-  clock.talking = false;
+  // To the moment, one move at a time.
+  await sayIt();
+  assert.equal(boards.length, 2);
+  assert.deepEqual(
+    boards[1]!.frames.map((f) => f.fen),
+    Array.from({ length: 13 }, (_, k) => fenAfter(ITALIAN.slice(0, k))),
+  );
   await wait(1_000);
-  assert.equal(lines.length, 1, "a short pause after she's done");
-  await wait(2_000);
+  assert.equal(lines.length, 1, "the board is still going");
+  await playIt();
+
+  // Stockfish's line, move by move as she names each one.
   assert.equal(lines.length, 2);
-  assert.equal(lines[1].text, "Move 7, my bishop to a6. A blunder: it left my bishop on a6 hanging. Knight to d2 was better.");
-  assert.deepEqual(boards[1], {
-    gameId: "g1",
-    fen: fenAfter(ITALIAN),
-    arrows: [
-      { from: "c4", to: "a6", color: "red" },
-      { from: "b1", to: "d2", color: "green" },
-    ],
-    marks: ["a6"],
-    title: "Review · 7.Ba6?? · Trixie · 1 of 1",
-  });
+  assert.equal(
+    lines[1].text,
+    "Move 7, my bishop to a6: a blunder. After bishop to a6, pawn takes a6, bishop to g5, bishop to b6, knight to d2, Black is now winning, up a piece.",
+  );
+  assert.equal(boards[2]?.speech, lines[1].boardKey);
+  assert.deepEqual(
+    boards[2]!.frames.map((f) => f.cue),
+    [undefined, "after bishop to a6", "pawn takes a6", "bishop to g5", "bishop to b6", "knight to d2"],
+  );
 
   // Never heard (her line went missing, or waits for approval): the board moves on after a while.
   await wait(30_000);
-  assert.equal(lines.length, 2);
-  await wait(16_000);
-  assert.equal(lines.length, 3);
-  assert.equal(lines[2].text, "And that's the review. Lesson learned!");
   assert.equal(boards.length, 3);
+  await wait(16_000);
+  assert.equal(boards.length, 4);
+
+  // Back to the moment, then why and what was better.
+  assert.deepEqual(boards[3]!.frames.at(-1)?.fen, fenAfter(ITALIAN));
+  await playIt();
+  assert.equal(lines.length, 3);
+  assert.equal(lines[2].text, "It left my bishop on a6 hanging. Knight to d2 was better.");
+  assert.deepEqual(boards[4]!.frames[0].arrows, [
+    { from: "c4", to: "a6", color: "red" },
+    { from: "b1", to: "d2", color: "green" },
+  ]);
+  assert.deepEqual(boards[4]!.frames[0].marks, ["a6"]);
+
+  // On to the end of the game, and a last word.
+  await sayIt();
+  assert.equal(boards[5]!.frames.at(-1)?.fen, fenAfter([...ITALIAN, "Ba6", "bxa6", "Bg5"]));
+  await playIt();
+  assert.equal(lines.at(-1)?.text, "And that's the review. Lesson learned!");
+  assert.equal(explainer.reviewing(), true);
 
   // Done: the board goes back to the game, and the bot may start the next one.
-  clock.talking = true;
-  await wait(2_000);
-  clock.talking = false;
-  await wait(1_000);
-  assert.equal(boards.length, 3, "the last line still on");
-  await wait(2_000);
+  await sayIt();
   assert.equal(boards.at(-1), null);
   assert.equal(explainer.reviewing(), false);
   await wait(60_000);
-  assert.equal(lines.length, 3, "once");
+  assert.equal(lines.length, 4, "once");
 });
 
 test("a new game cuts the review short and gives the board back", async () => {
@@ -363,10 +389,9 @@ test("the review starts only while the game is news, but then runs to the end", 
   slow.clock.quiet = true;
   await slow.wait(110_000);
   assert.equal(slow.lines.length, 1);
-  await slow.wait(50_000);
-  assert.equal(slow.lines.length, 2, "past two minutes, still going");
-  await slow.wait(50_000);
-  assert.equal(slow.lines.length, 3);
+  for (let i = 0; i < 20 && slow.explainer.reviewing(); i++) await slow.wait(50_000);
+  assert.equal(slow.lines.length, 4, "past two minutes, still going to the end");
+  assert.equal(slow.explainer.reviewing(), false);
 });
 
 test("no review when it's switched off, for an aborted or very short game, or a game not seen live", async () => {

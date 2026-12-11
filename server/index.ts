@@ -283,7 +283,7 @@ function sayExplained(req: SpeakRequest): boolean {
     group: kind,
   };
   const filler = Boolean(store.state.speaking?.filler);
-  const said = ownTalk.say(line, "game", { asWritten: true, brainWritten: req.writer === "brain" });
+  const said = ownTalk.say(line, "game", { asWritten: true, brainWritten: req.writer === "brain", ...(req.boardKey ? { boardKey: req.boardKey } : {}) });
   // The board comes first: an explanation cuts filler talk short, like a move comment.
   if (said && filler && kind !== "banter") speechQueue.stop();
   return said;

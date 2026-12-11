@@ -108,89 +108,110 @@ test("the !eval reply", () => {
   );
 });
 
-/** 7...h6, a slip by her opponent with no material lost (a human reason instead). */
+/** The game the review tests go through: 7.Ba6?? bxa6 8.Nbd2 h6 9.Nc4. */
+const GAME = `${ITALIAN} Ba6 bxa6 Nbd2 h6 Nc4`;
+
+/** 8...h6, a slip by her opponent with no material lost (a human reason instead). */
 function pawnSlip(): Story {
   return {
-    ply: 14,
+    ply: 16,
     mover: "black",
     trixie: false,
     san: "h6",
-    numbered: "7...h6",
+    numbered: "8...h6",
     verdict: "mistake",
     facts: null,
     allowsMate: false,
-    better: { san: "Be6", numbered: "7...Be6" },
+    better: { san: "Be6", numbered: "8...Be6" },
     positional: { kind: "king", file: "h" },
   };
 }
 
-function reviewOf(result: ReviewInput["result"], moments: ReviewInput["moments"], seed = 0): ReviewInput {
-  return { gameId: "g1", result, names: NAMES, finalFen: after(`${ITALIAN} Nbd2 h6`), finalLastMove: "h7h6", seed, moments };
+function reviewOf(result: ReviewInput["result"], moments: ReviewInput["moments"], seed = 0, game = GAME): ReviewInput {
+  return { gameId: "g1", result, names: NAMES, start: after(""), moves: uci(after(""), game), seed, moments };
 }
 
-test("the after-game review goes through every important moment on the board, from the start", () => {
-  const steps = reviewSteps(
-    reviewOf("loss", [
-      { story: bishopStory(true), fenBefore: after(ITALIAN), played: "c4a6", better: "b1d2" },
-      { story: pawnSlip(), fenBefore: after(`${ITALIAN} Nbd2`), played: "h7h6", better: "c8e6" },
-    ]),
-  );
+const BISHOP_MOMENT = { story: bishopStory(true), line: ["b7a6", "c1g5"], score: { cp: -470 }, better: "b1d2" };
+const PAWN_MOMENT = { story: pawnSlip(), line: ["d2c4"], score: { cp: 120 }, better: "c8e6" };
+
+test("the after-game review goes through the game from the start, stopping at every important moment", () => {
+  const steps = reviewSteps(reviewOf("loss", [BISHOP_MOMENT, PAWN_MOMENT]));
   assert.deepEqual(
-    steps.map((s) => s.spoken.text),
+    steps.map((s) => s.spoken?.text ?? `(board: ${s.board.title}, ${s.board.frames.length - 1} moves)`),
     [
       "Okay, let's review that one. I found two moments worth a look. Let's go from the start.",
-      "Move 7, my bishop to a6. A blunder: it left my bishop on a6 hanging. Knight to d2 was better.",
-      "Move 7, their pawn to h6. A mistake: it weakened their king, opening the h-file. Bishop to e6 was better.",
+      "(board: Review · to move 7, 12 moves)",
+      "Move 7, my bishop to a6: a blunder. After bishop to a6, pawn takes a6, bishop to g5, Black is now winning, up a piece.",
+      "(board: Review · 7.Ba6?? · Trixie · 1 of 2, 3 moves)",
+      "It left my bishop on a6 hanging. Knight to d2 was better.",
+      "(board: Review · to move 8, 3 moves)",
+      "Move 8, their pawn to h6: a mistake. After pawn to h6, knight to c4, White is now slightly better.",
+      "(board: Review · 8...h6? · Opponent · 2 of 2, 2 moves)",
+      "It weakened their king, opening the h-file. Bishop to e6 was better.",
+      "(board: Review · to the end, 2 moves)",
       "And that's the review. Lesson learned!",
     ],
   );
-  // First and last: the final position, nothing drawn on it.
-  for (const s of [steps[0], steps[3]]) {
-    assert.equal(s.board.fen, after(`${ITALIAN} Nbd2 h6`));
-    assert.equal(s.board.lastMove, "h7h6");
-    assert.equal(s.board.arrows.length + s.board.marks.length, 0);
-  }
-  // Each moment: the position before the move, the move in red, the better one in green, the square that mattered.
-  assert.deepEqual(steps[1].board, {
-    gameId: "g1",
-    fen: after(ITALIAN),
-    arrows: [
-      { from: "c4", to: "a6", color: "red" },
-      { from: "b1", to: "d2", color: "green" },
+  const [intro, walk, line, back, why] = steps;
+  // From the starting position, one move at a time.
+  assert.equal(intro.board.frames[0].fen, after(""));
+  assert.deepEqual(
+    walk.board.frames.map((f) => f.fen),
+    Array.from({ length: 13 }, (_, k) => after(ITALIAN.split(" ").slice(0, k).join(" "))),
+  );
+  assert.equal(walk.board.frames[12].lastMove, "e8g8", "the last move before the moment highlighted");
+  assert.ok(walk.board.gapMs >= 280 && walk.board.gapMs <= 600);
+  // Stockfish's line, each move sliding as she names it.
+  assert.deepEqual(line.board.frames[0].arrows, [{ from: "c4", to: "a6", color: "red" }]);
+  assert.deepEqual(
+    line.board.frames.slice(1).map((f) => [f.lastMove, f.cue]),
+    [
+      ["c4a6", "after bishop to a6"],
+      ["b7a6", "pawn takes a6"],
+      ["c1g5", "bishop to g5"],
     ],
-    marks: ["a6"],
-    title: "Review · 7.Ba6?? · Trixie · 1 of 2",
-  });
-  assert.deepEqual(steps[2].board.marks, ["g8"], "her opponent's king, which the move weakened");
-  assert.equal(steps[2].board.title, "Review · 7...h6? · Opponent · 2 of 2");
-  assert.equal(steps[1].spoken.emotion, "thinking");
-  assert.ok(steps[1].spoken.facts.some((f) => f.includes("Better was Nbd2")));
-  assert.ok(steps[2].spoken.facts.some((f) => f.includes("weakened their king")));
+  );
+  // Back the same way, to the moment.
+  assert.deepEqual(back.board.frames.map((f) => f.fen), [...line.board.frames].reverse().map((f) => f.fen));
+  // Why, with the better move in green and the square that mattered ringed.
+  assert.deepEqual(why.board.frames, [{ fen: after(ITALIAN), lastMove: "e8g8", arrows: [{ from: "c4", to: "a6", color: "red" }, { from: "b1", to: "d2", color: "green" }], marks: ["a6"] }]);
+  assert.deepEqual(steps[8].board.frames[0].marks, ["g8"], "her opponent's king, which the move weakened");
+  // The end: the final position.
+  assert.equal(steps[10].board.frames[0].fen, after(GAME));
   // The plain lines pass the same check as Gemini's versions of them.
-  for (const s of steps) assert.equal(rephraseProblem(s.spoken.text, s.spoken.allow), null, s.spoken.text);
+  for (const s of steps) if (s.spoken) assert.equal(rephraseProblem(s.spoken.text, s.spoken.allow), null, s.spoken.text);
 });
 
 test("the after-game review of a clean game: one line on the final position", () => {
   const steps = reviewSteps(reviewOf("win", [], 1));
   assert.equal(steps.length, 1);
-  assert.equal(steps[0].spoken.text, "Let's look back at that one! No real mistakes from either of us. Clean game!");
-  assert.equal(steps[0].board.title, "Review · clean game");
-  const one = reviewSteps(reviewOf("draw", [{ story: bishopStory(false), fenBefore: after(ITALIAN), played: "c4a6" }]));
-  assert.equal(one[0].spoken.text, "Quick review of that draw. I found one moment worth a look. Let's go from the start.");
-  assert.equal(one[1].spoken.text, "Move 7, their bishop to a6. A blunder: it left their bishop on a6 hanging. Knight to d2 was better.");
-  assert.deepEqual(one[1].board.arrows, [{ from: "c4", to: "a6", color: "red" }], "no better move known: no green arrow");
+  assert.equal(steps[0].spoken?.text, "Let's look back at that one! No real mistakes from either of us. Clean game!");
+  assert.equal(steps[0].board.frames[0].fen, after(GAME));
+});
+
+test("Stockfish's line in the review: to the mate when it's close, and no green arrow without a better move", () => {
+  const mate = "f3 e5 g4";
+  const story: Story = { ply: 3, mover: "white", trixie: true, san: "g4", numbered: "2.g4", verdict: "blunder", facts: null, allowsMate: true };
+  const steps = reviewSteps(reviewOf("loss", [{ story, line: ["d8h4"], score: { mate: -1 } }], 0, `${mate} Qh4#`));
+  const line = steps.find((s) => s.board.frames.some((f) => f.cue));
+  assert.equal(line?.spoken?.text, "Move 2, my pawn to g4: a blunder. After pawn to g4, queen to h4, and that's checkmate.");
+  const why = steps.find((s) => s.spoken?.text.startsWith("It allowed"));
+  assert.equal(why?.spoken?.text, "It allowed a forced mate.");
+  assert.deepEqual(why?.board.frames[0].arrows, [{ from: "g2", to: "g4", color: "red" }]);
+  assert.deepEqual(why?.board.frames[0].marks, ["e1"], "her king");
 });
 
 test("a human reason for a slip with no material lost: after the game only", () => {
   const slip = bishopStory(true, { san: "g4", numbered: "12.g4", verdict: "mistake", facts: null, punished: undefined, positional: { kind: "king", file: "g" } });
   assert.equal(storyText(slip, NAMES, "live"), "12.g4 by Trixie was a mistake.", "live: nothing about the board");
   assert.equal(storyText(slip, NAMES, "post"), "12.g4 by Trixie was a mistake: it weakened White's king, opening the g-file. Better was 7.Nbd2.");
-  const [, step] = reviewSteps(reviewOf("win", [{ story: slip, fenBefore: after(ITALIAN), played: "g2g4", better: "b1d2" }]));
-  assert.equal(step.spoken.text, "Move 7, my pawn to g4. A mistake: it weakened my king, opening the g-file. Knight to d2 was better.");
-  assert.deepEqual(step.board.marks, ["g1"], "her king");
-  assert.equal(rephraseProblem(step.spoken.text, step.spoken.allow), null);
-  const [, theirs] = reviewSteps(reviewOf("loss", [{ story: { ...slip, trixie: false, positional: { kind: "passed", square: "d5" } }, fenBefore: after(ITALIAN), played: "g2g4" }]));
-  assert.match(theirs.spoken.text, /their pawn to g4\. A mistake: it gave me a passed pawn on d5\./);
-  assert.deepEqual(theirs.board.marks, ["d5"]);
-  assert.equal(rephraseProblem(theirs.spoken.text, theirs.spoken.allow), null);
+  const why = (moment: ReviewInput["moments"][number]) => reviewSteps(reviewOf("win", [moment])).find((x) => x.board.frames[0].arrows.length > 1 || x.board.frames[0].marks.length);
+  const mine = why({ story: { ...slip, ply: 13, numbered: "7.g4" }, line: [], score: { cp: -120 }, better: "b1d2" });
+  assert.equal(mine?.spoken?.text, "It weakened my king, opening the g-file. Knight to d2 was better.");
+  assert.deepEqual(mine?.board.frames[0].marks, ["g1"], "her king");
+  assert.equal(rephraseProblem(mine!.spoken!.text, mine!.spoken!.allow), null);
+  const theirs = why({ story: { ...pawnSlip(), positional: { kind: "passed", square: "d5" } }, line: [], score: { cp: 120 } });
+  assert.match(theirs?.spoken?.text ?? "", /^It gave me a passed pawn on d5\. Bishop to e6 was better\.$/);
+  assert.deepEqual(theirs?.board.frames[0].marks, ["d5"]);
+  assert.equal(rephraseProblem(theirs!.spoken!.text, theirs!.spoken!.allow), null);
 });

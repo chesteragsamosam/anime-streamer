@@ -261,19 +261,24 @@ function lineGain(fen: string, line: readonly string[]): number | null {
 /**
  * What the mover could have won with Stockfish's best line `best` from `fen` (after the game:
  * "it missed a free bishop"), against the line the game took: `played` (the move played, then
- * Stockfish's best reply line). Null when the best line wins less than two points more.
+ * Stockfish's best reply line). Null when the best line wins less than two points more, or
+ * doesn't win material itself (then it was only a smaller loss).
  */
 export function missedGain(fen: string, best: readonly string[], played: readonly string[] = []): { gain: number; won: PieceSymbol[]; lost: PieceSymbol[] } | null {
   const steps = walk(fen, best, LINE_PLIES);
   if (steps.length === 0) return null;
   const mover = steps[0].color;
-  const gain = (lineGain(fen, best) ?? 0) - (played.length ? (lineGain(fen, played) ?? 0) : 0);
-  if (gain < 2) return null;
+  const own = lineGain(fen, best) ?? 0;
+  const gain = own - (played.length ? (lineGain(fen, played) ?? 0) : 0);
+  // A missed win is one the better line really wins, not just a smaller loss than the game's.
+  if (gain < 2 || own < 2) return null;
   const wonAll: PieceSymbol[] = [];
   const lostAll: PieceSymbol[] = [];
   for (const s of steps) if (s.captured) (s.color === mover ? wonAll : lostAll).push(s.captured);
   const { lost, won } = cancelTrades(wonAll, lostAll);
   // From the mover's side: `lost` above is what they'd have won.
+  const worth = (list: PieceSymbol[]) => list.reduce((sum, p) => sum + VALUE[p], 0);
+  if (worth(lost) - worth(won) < 2) return null;
   return { gain, won: lost, lost: won };
 }
 

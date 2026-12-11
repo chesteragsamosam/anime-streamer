@@ -46,6 +46,8 @@ class SpeechQueue {
     filler?: Speech["filler"];
     writer?: SpeechWriter;
     first?: boolean;
+    /** Her after-game review: the board step that moves along with this line. */
+    boardKey?: string;
   }) {
     const script = input.text.replace(/\s+/g, " ").trim();
     const text = stripTags(script);
@@ -62,6 +64,7 @@ class SpeechQueue {
       emotion: input.emotion,
       source: input.source,
       replyTo: input.replyTo,
+      ...(input.boardKey ? { boardKey: input.boardKey } : {}),
       durationMs: estimateMs(text),
       createdAt: Date.now(),
     };

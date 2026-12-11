@@ -14,6 +14,8 @@ export interface SayOptions {
   asWritten?: boolean;
   /** Gemini reworded it (the explainer's Gemini hook): it waits for approval like her other Gemini lines. */
   brainWritten?: boolean;
+  /** Her after-game review: the board step that moves along with this line (Speech.boardKey). */
+  boardKey?: string;
 }
 
 export interface OwnTalkDeps {
@@ -131,5 +133,6 @@ export const ownTalk = new OwnTalk({
       // A line written on the spot has no library line (and no saved clip) behind it.
       ...(opts?.asWritten ? {} : { lineId: line.id }),
       filler: fillerKind(line.id, source),
+      ...(opts?.boardKey ? { boardKey: opts.boardKey } : {}),
     }),
 });

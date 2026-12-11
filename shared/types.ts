@@ -60,20 +60,37 @@ export interface BoardArrow {
   color: "red" | "green" | "blue";
 }
 
-/**
- * Her after-game review on the board: she walks through the game's important moments in order,
- * and the board shows each one (the position, the move played, the better move, the square that
- * mattered) while she talks about it.
- */
-export interface ReviewView {
-  gameId: string;
+/** One position on the board, with what's drawn on it. */
+export interface BoardFrame {
   fen: string;
   lastMove?: string;
   arrows: BoardArrow[];
   /** Squares ringed on the board (the piece that fell, the weakened king…). */
   marks: string[];
+}
+
+/** A position in her review's playback. */
+export interface ReviewFrame extends BoardFrame {
+  /** Words of her line: this position goes up as she says them. Missing: `gapMs` after the one before. */
+  cue?: string;
+}
+
+/**
+ * Her after-game review on the board: she goes through the game from the start, one move at a
+ * time, stopping at each important moment, where she plays out Stockfish's line as she talks
+ * and slides back. Each step is a short playback of positions (the pieces slide between them).
+ */
+export interface ReviewView {
+  /** New for every step: the overlay starts the playback over. */
+  id: string;
+  gameId: string;
   /** Over the board: "Review · 7.Ba6?? · Trixie · 1 of 3". */
   title: string;
+  /** Shown one after the other: the first at once, the rest by their cues or every `gapMs`. */
+  frames: ReviewFrame[];
+  gapMs: number;
+  /** The line of hers this step follows (Speech.boardKey): frames go up as she says their cues. */
+  speech?: string;
 }
 
 /** How often she banters about the board during a game (board facts only, never Stockfish). */
@@ -290,6 +307,8 @@ export interface Speech {
   durationMs?: number;
   /** When each character is spoken (ElevenLabs timestamps); drives the lip sync. Estimated from the text when missing. */
   alignment?: SpeechAlignment;
+  /** Her after-game review: the board step (ReviewView.speech) that moves along with this line. */
+  boardKey?: string;
   /** True while the line waits for the admin to approve it. */
   awaitingApproval?: boolean;
   createdAt: number;

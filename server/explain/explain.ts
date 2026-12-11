@@ -1,7 +1,7 @@
 import { Chess, type PieceSymbol } from "chess.js";
-import type { BoardArrow, Emotion, ReviewView } from "../../shared/types";
+import type { BoardArrow, Emotion, ReviewFrame } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
-import { PIECE_NAME, moveWords, piecesWords, type LossFacts } from "./features";
+import { PIECE_NAME, fenAfter, materialWords, moveWords, piecesWords, walk, type LossFacts } from "./features";
 import { positionalSquares, positionalWords, type Positional } from "./positional";
 import { scoreText, whoIsBetter, type Side, type Verdict } from "./judge";
 
@@ -237,9 +237,10 @@ type GameResult = "win" | "loss" | "draw";
 /** One important moment of the game, for the review. */
 export interface ReviewMoment {
   story: Story;
-  /** The position before the move, and the move (UCI); Stockfish's better move (UCI), if any. */
-  fenBefore: string;
-  played: string;
+  /** Stockfish's line after the move (UCI), and its score of the position after the move (White's side). */
+  line: string[];
+  score: UciScore;
+  /** Stockfish's better move (UCI), if any. */
   better?: string;
 }
 
@@ -247,23 +248,33 @@ export interface ReviewInput {
   gameId: string;
   /** How the game went for Trixie. */
   result: GameResult;
+  names: Names;
+  /** The game: where it started and every move (UCI), so the board can go through it move by move. */
+  start: string;
+  moves: string[];
   /** Every important moment (mistakes and blunders, both sides), in game order. */
   moments: ReviewMoment[];
-  names: Names;
-  /** The final position and last move: where the review starts and ends. */
-  finalFen: string;
-  finalLastMove?: string;
   /** Picks the wording (the game's length works: same game, same lines). */
   seed: number;
 }
 
-/** One step of the review: what the board shows while she says the line. */
+/** One step of the review: what the board plays, and what she says meanwhile (nothing: the board just moves). */
 export interface ReviewStep {
-  spoken: Spoken;
-  board: ReviewView;
+  spoken?: Spoken;
+  board: { title: string; frames: ReviewFrame[]; gapMs: number };
 }
 
 const COUNT_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+/** Stockfish's line is shown this many moves deep (the bad move included)… */
+const LINE_PLIES = 6;
+/** …or up to the mate, when it's that close. */
+const MATE_PLIES = 10;
+/** Going through the game: about this long for a stretch, one move at a time… */
+const WALK_MS = 12_000;
+const WALK_GAP_MIN = 280;
+const WALK_GAP_MAX = 600;
+/** …and sliding back after Stockfish's line, a little quicker. */
+const BACK_GAP = 350;
 
 /** The square of `side`'s king in `fen`. */
 function kingOn(fen: string, side: Side): string | undefined {
@@ -276,17 +287,44 @@ function kingOn(fen: string, side: Side): string | undefined {
   return undefined;
 }
 
+/** Every position of the game (fens[i]: after i moves). Stops at a move that can't be played. */
+function positions(start: string, moves: readonly string[]): string[] {
+  const fens = [start];
+  for (const step of walk(start, moves)) fens.push(fenAfter(step));
+  return fens;
+}
+
+/** "Black is now winning, up a piece." / "and that's checkmate.": where Stockfish's line ends up. */
+function lineEnd(fenBefore: string, endFen: string, score: UciScore): string {
+  let mate = false;
+  try {
+    mate = new Chess(endFen).isCheckmate();
+  } catch {
+    // not a position: no mate
+  }
+  if (mate) return "and that's checkmate";
+  const better = whoIsBetter(score);
+  if (!better.side) return "and it's about level";
+  const now = better.words.replace(" is ", " is now ");
+  const material = materialWords(endFen, better.side);
+  return material.diff > 0 && material.diff > materialWords(fenBefore, better.side).diff ? `${now}, ${material.words}` : now;
+}
+
 /**
- * Her review of a finished game, step by step on the board: an opening line on the final position,
- * then every important moment from the start of the game (the position before the move, the move
- * played in red, the better move in green, the square that mattered ringed, while she says what
- * happened), then a closing line. After the game everything is fair (fair-play.ts); still no
- * engine numbers out loud (persona.md).
+ * Her review of a finished game, on the board. The board goes back to the start and plays the
+ * game one move at a time, stopping at every important moment from the beginning. At each one
+ * she says what was played while Stockfish's line plays out on the board, each move sliding as
+ * she names it ("After bishop to a6, pawn takes a6, bishop to g5, Black is now winning, up a
+ * piece."), the board slides back, and she says why it was bad and what was better (green
+ * arrow, the square that mattered ringed). Then on to the end of the game and a last word.
+ * After the game everything is fair (fair-play.ts); still no engine numbers out loud (persona.md).
  */
 export function reviewSteps(i: ReviewInput): ReviewStep[] {
   const [voice, emotion] = REVIEW_VOICE[i.result];
   const n = i.moments.length;
-  const finalBoard = (title: string): ReviewView => ({ gameId: i.gameId, fen: i.finalFen, lastMove: i.finalLastMove, arrows: [], marks: [], title });
+  const fens = positions(i.start, i.moves);
+  const last = fens.length - 1;
+  const at = (ply: number): ReviewFrame => ({ fen: fens[ply]!, lastMove: i.moves[ply - 1], arrows: [], marks: [] });
   const plain = (text: string, facts: string[], san: string[] = [], squares: string[] = [], numbers: number[] = []): Spoken => ({
     text,
     voice,
@@ -297,12 +335,13 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
   const result = i.result === "win" ? "won" : i.result === "loss" ? "lost" : "drew";
   const openers = REVIEW_OPENERS[i.result];
   const opener = openers[i.seed % openers.length]!;
+  const moveNo = (fen: string) => Number(fen.split(" ")[5]) || 1;
 
   if (n === 0) {
     return [
       {
         spoken: plain(`${opener} No real mistakes from either of us. Clean game!`, [`The game just ended: you ${result}.`, "Neither you nor your opponent made a real mistake."]),
-        board: finalBoard("Review · clean game"),
+        board: { title: "Review · clean game", frames: [at(last)], gapMs: 0 },
       },
     ];
   }
@@ -313,46 +352,87 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
         `${opener} I found ${COUNT_WORDS[n] ?? "lots of"} ${n === 1 ? "moment" : "moments"} worth a look. Let's go from the start.`,
         [`The game just ended: you ${result}.`, `You'll go through ${COUNT_WORDS[n] ?? "many"} important ${n === 1 ? "moment" : "moments"} of it, from the start.`],
       ),
-      board: finalBoard("Review"),
+      board: { title: "Review", frames: [at(0)], gapMs: 0 },
     },
   ];
+  /** Through the game, one move at a time, from position `from` to `to`. */
+  const walkTo = (from: number, to: number, title: string) => {
+    if (to <= from) return;
+    const frames = Array.from({ length: to - from + 1 }, (_, k) => at(from + k));
+    const gapMs = Math.round(Math.min(WALK_GAP_MAX, Math.max(WALK_GAP_MIN, WALK_MS / (to - from))));
+    steps.push({ board: { title, frames, gapMs } });
+  };
+
+  let pos = 0;
   i.moments.forEach((m, k) => {
     const s = m.story;
+    const base = s.ply - 1;
+    if (base > last || base < 0) return;
     const own = s.trixie;
-    const why = reviewWhy(s, own);
-    const moveNo = Number(m.fenBefore.split(" ")[5]) || 1;
+    const fenBefore = fens[base]!;
+    const title = `Review · ${s.numbered}${s.verdict === "blunder" ? "??" : "?"} · ${own ? "Trixie" : s.mover === "white" ? i.names.white : i.names.black} · ${k + 1} of ${n}`;
+    walkTo(pos, base, `Review · to move ${moveNo(fenBefore)}`);
+    pos = base;
+
+    // Stockfish's line, played out as she names each move.
+    const played = i.moves[base]!;
+    const line = walk(fenBefore, [played, ...m.line], s.allowsMate ? MATE_PLIES : LINE_PLIES);
+    const red: BoardArrow = { from: played.slice(0, 2), to: played.slice(2, 4), color: "red" };
+    const start: ReviewFrame = { ...at(base), arrows: [red] };
+    const lineFens = line.map(fenAfter);
+    const words = line.map((step) => moveWords(step.san));
+    const frames: ReviewFrame[] = [
+      start,
+      ...line.map((step, j) => ({ fen: lineFens[j]!, lastMove: step.uci, arrows: [], marks: [], cue: j === 0 ? `after ${words[j]}` : words[j] })),
+    ];
     const verdict = aVerdict(s.verdict);
+    const end = lineEnd(fenBefore, lineFens.at(-1) ?? fenBefore, m.score);
+    const sayLine = `Move ${moveNo(fenBefore)}, ${own ? "my" : "their"} ${moveWords(s.san)}: ${verdict}. After ${words.join(", ")}, ${end}.`;
+    const lineSan = line.map((step) => step.san);
+    steps.push({
+      spoken: plain(
+        sayLine,
+        [`Move ${moveNo(fenBefore)}: ${own ? "your" : "your opponent's"} ${s.san} (${moveWords(s.san)}) was ${verdict}.`, `Stockfish's line after it: ${lineSan.join(" ")}; then ${end}.`],
+        [s.san, ...lineSan],
+        lineSan.flatMap(squaresIn),
+        [moveNo(fenBefore)],
+      ),
+      board: { title, frames, gapMs: BACK_GAP },
+    });
+
+    // Back to the moment, one move at a time.
+    if (line.length) {
+      const back: ReviewFrame[] = [];
+      for (let j = line.length; j >= 0; j--) back.push(j === 0 ? at(base) : { fen: lineFens[j - 1]!, lastMove: line[j - 1]!.uci, arrows: [], marks: [] });
+      steps.push({ board: { title, frames: back, gapMs: BACK_GAP } });
+    }
+
+    // Why, and what was better.
+    const why = reviewWhy(s, own);
     const better = s.better ? `${capFirst(moveWords(s.better.san))} was better.` : "";
-    const text = `Move ${moveNo}, ${own ? "my" : "their"} ${moveWords(s.san)}. ${capFirst(verdict)}${why ? `: ${why}` : ""}.${better ? ` ${better}` : ""}`;
+    if (!why && !better) return;
     const marks: string[] = [];
-    if (s.facts && s.facts.lost.includes(s.facts.victim.piece) && !(s.missed && s.missed.gain > s.facts.net)) marks.push(s.facts.victim.square);
     if (s.allowsMate) {
-      // The king that got mated (or would have been).
-      const king = kingOn(m.fenBefore, s.mover);
+      const king = kingOn(fenBefore, s.mover);
       if (king) marks.push(king);
     } else if (!s.facts && s.positional) {
       marks.push(...positionalSquares(s.positional));
-      const king = s.positional.kind === "king" || (s.positional.kind === "battery" && !s.positional.file) ? kingOn(m.fenBefore, s.mover) : undefined;
+      const king = s.positional.kind === "king" || (s.positional.kind === "battery" && !s.positional.file) ? kingOn(fenBefore, s.mover) : undefined;
       if (king) marks.push(king);
-    }
-    const arrows: BoardArrow[] = [{ from: m.played.slice(0, 2), to: m.played.slice(2, 4), color: "red" }];
+    } else if (s.facts && s.facts.lost.includes(s.facts.victim.piece) && !(s.missed && s.missed.gain > s.facts.net)) marks.push(s.facts.victim.square);
+    const arrows: BoardArrow[] = [red];
     if (m.better) arrows.push({ from: m.better.slice(0, 2), to: m.better.slice(2, 4), color: "green" });
-    const who = own ? "Trixie" : s.mover === "white" ? i.names.white : i.names.black;
+    const text = [why ? `${capFirst(why)}.` : "", better].filter(Boolean).join(" ");
     const facts = [
-      `Move ${moveNo}: ${own ? "your" : "your opponent's"} ${s.san} (${moveWords(s.san)}) was ${verdict}${why ? `: ${own ? why.replace(/\bmy\b/g, "your") : why.replace(/\bme\b/g, "you")}` : ""}.`,
+      ...(why ? [`Why ${s.san} was bad: ${own ? why.replace(/\bmy\b/g, "your") : why.replace(/\bme\b/g, "you")}.`] : []),
       ...(s.better ? [`Better was ${s.better.san} (${moveWords(s.better.san)}).`] : []),
     ];
     steps.push({
-      spoken: plain(text, facts, [s.san, ...(s.better ? [s.better.san] : [])], [...squaresIn(s.san), ...squaresIn(s.better?.san ?? ""), ...marks], [moveNo]),
-      board: {
-        gameId: i.gameId,
-        fen: m.fenBefore,
-        arrows,
-        marks,
-        title: `Review · ${s.numbered}${s.verdict === "blunder" ? "??" : "?"} · ${who} · ${k + 1} of ${n}`,
-      },
+      spoken: plain(text, facts, [s.san, ...(s.better ? [s.better.san] : [])], [...squaresIn(s.san), ...squaresIn(s.better?.san ?? ""), ...marks]),
+      board: { title, frames: [{ ...at(base), arrows, marks }], gapMs: 0 },
     });
   });
-  steps.push({ spoken: plain(REVIEW_CLOSERS[i.result], ["That was the last moment of the review."]), board: finalBoard("Review") });
+  walkTo(pos, last, "Review · to the end");
+  steps.push({ spoken: plain(REVIEW_CLOSERS[i.result], ["That was the last moment of the review."]), board: { title: "Review", frames: [at(last)], gapMs: 0 } });
   return steps;
 }

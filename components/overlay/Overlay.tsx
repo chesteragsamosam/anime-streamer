@@ -6,6 +6,7 @@ import { emotionAt, emotionTimeline, lineTiming } from "@/shared/voice";
 import { useStream, type StreamSocket } from "@/lib/useStream";
 import { SvgBoard } from "./SvgBoard";
 import { ReviewTag } from "./ReviewTag";
+import { useReviewFrame } from "./useReviewFrame";
 import { MatchCard } from "./PlayerCard";
 import { Chibi } from "./Chibi";
 import { FeelingBadge } from "./FeelingsCard";
@@ -63,6 +64,7 @@ export function Overlay({ preview, backdrop, fit }: { preview: boolean; backdrop
   const lobby = state?.bot.lobby.kind ?? "waiting";
   // Her after-game review takes the board (only for the game it's about).
   const review = state?.review && state.review.gameId === game?.id ? state.review : null;
+  const reviewFrame = useReviewFrame(review, speaking, audioClock);
   const showNext = !review && (!game || (!inPlay && lobby !== "playing" && lobby !== "wrappingUp"));
 
   return (
@@ -131,19 +133,17 @@ export function Overlay({ preview, backdrop, fit }: { preview: boolean; backdrop
 
       {/* ── Board (fills the centre column) ───── */}
       <div className="absolute" style={{ left: CENTRE_X, top: BODY_Y }}>
-        {review ? (
-          // Her after-game review: a moment from the game, with arrows and rings (a fresh board each, no sliding).
-          <SvgBoard key={review.title} fen={review.fen} orientation={trixie} lastMove={review.lastMove} arrows={review.arrows} marks={review.marks} size={BOARD} />
-        ) : (
-          <SvgBoard
-            fen={game?.fen}
-            orientation={trixie}
-            lastMove={game?.lastMove}
-            check={game && /[+#]$/.test(game.moves.at(-1) ?? "") ? game.turn : false}
-            size={BOARD}
-          />
-        )}
-        {review && <ReviewTag review={review} orientation={trixie} />}
+        {/* One board for the game and her review, so the pieces slide from one to the other. */}
+        <SvgBoard
+          fen={reviewFrame ? reviewFrame.fen : game?.fen}
+          orientation={trixie}
+          lastMove={reviewFrame ? reviewFrame.lastMove : game?.lastMove}
+          check={!reviewFrame && game && /[+#]$/.test(game.moves.at(-1) ?? "") ? game.turn : false}
+          arrows={reviewFrame?.arrows}
+          marks={reviewFrame?.marks}
+          size={BOARD}
+        />
+        {review && reviewFrame && <ReviewTag title={review.title} frame={reviewFrame} orientation={trixie} />}
         {showNext && state && (
           <div className="absolute inset-0 flex items-center justify-center">
             {/* A finished game stays on the board, faded behind the card. */}

@@ -131,18 +131,26 @@ shows whether it's running.
   moment as the eval bar). After the game it's the final position, the biggest mistake and
   the move Stockfish preferred. If Stockfish is missing or slow, the old reply goes out.
 - **Review after every game, on the board:** a few seconds after the game ends, once she's
-  quiet, she walks the audience through every important moment (every mistake and blunder, both
-  sides), from the start of the game. Each one goes up on the stream's board as she says it: the
-  position before the move, the move played as a red arrow, Stockfish's better move as a green
-  arrow, and a ring around the square that mattered (the piece that was lost, the weakened king,
-  the new weak pawn). A tag on the board says which moment it is ("Review · 7.Ba6?? · Trixie ·
-  1 of 3"). She starts and ends on the final position ("I found three moments worth a look.
-  Let's go from the start." … "Move 7, my bishop to a6. A blunder: it left my bishop on a6
-  hanging. Knight to d2 was better." … "And that's the review."). Each moment stays up while she
-  talks, plus a short pause (at least 4 s, at most 45 s if her line never plays). The next game
-  waits for the review to finish (up to 10 minutes); a new game that starts anyway cuts it short
-  and gives the board back. Stockfish first looks at any positions it skipped during the game.
-  Not for aborted or very short games.
+  quiet, she goes through the game with the audience. The board goes back to the starting
+  position and plays the game one move at a time (the pieces slide), stopping at every important
+  moment (every mistake and blunder, both sides). At each one:
+  1. She says what was played while Stockfish's line plays out on the board, each move sliding
+     as she names it, and where it ends up: "Move 7, my bishop to a6: a blunder. After bishop to
+     a6, pawn takes a6, bishop to g5, Black is now winning, up a piece." (Up to 6 moves deep, or
+     to the mate when it's close.) The board follows her voice's timing, so each move lands as
+     she says it.
+  2. The board slides back to the moment, one move at a time.
+  3. She says why it was bad and what was better: "It left my bishop on a6 hanging. Knight to d2
+     was better." The move played is a red arrow, the better move a green one, and the square
+     that mattered is ringed (the piece that was lost, the weakened king, the new weak pawn).
+
+  Then on to the end of the game and a last word. A tag on the board says where she is
+  ("Review · 7.Ba6?? · Trixie · 1 of 3"). Each spoken step stays up while she talks plus a short
+  pause (at least 4 s, at most 45 s if her line never plays). The next game waits for the review
+  to finish (up to 10 minutes); a new game that starts anyway cuts it short and gives the board
+  back. Stockfish first looks at any positions it skipped during the game. Not for aborted or
+  very short games. With Gemini rewording on, the lines that name Stockfish's moves stay as
+  written (the board follows those words); the others are reworded.
 - **Why a move was bad, in human terms (after the game only):** when a mistake didn't lose
   material, the review and the after-game `!eval` give a chess reason when one clearly shows:
   a weakened king, doubled or isolated pawns, a passed pawn given away, a rook battery or an
@@ -174,7 +182,7 @@ advice during a game, and persona.md has the matching rule.
 
 Try it offline (no stream, nothing paid): `pnpm explain` plays a sample game through the
 real Stockfish and prints what she'd say (explanations and banter), then her review step by
-step with what the board shows (position, arrows, ringed squares). `pnpm explain -- --moves "e4 e5 Nf3 …"` or
+step with what the board shows (the moves it slides through, arrows, ringed squares). `pnpm explain -- --moves "e4 e5 Nf3 …"` or
 `--pgn game.pgn` for your own game, `--trixie black` for her colour, `--eval` to show `!eval`
 after every move, `--log` for the judging behind it.
 

@@ -83,8 +83,15 @@ const explainer = new Explainer({
   },
   showReview: (view) => {
     if (!view) return void console.log("  [board: back to the game]");
-    const arrows = view.arrows.map((a) => `${a.color} ${a.from}→${a.to}`).join(", ");
-    console.log(`  [board: ${view.title} · ${view.fen}${arrows ? ` · arrows: ${arrows}` : ""}${view.marks.length ? ` · ringed: ${view.marks.join(", ")}` : ""}]`);
+    const f = view.frames;
+    const drawn = (i: number) => {
+      const arrows = f[i]!.arrows.map((x) => `${x.color} ${x.from}→${x.to}`).join(", ");
+      return `${arrows ? ` · arrows: ${arrows}` : ""}${f[i]!.marks.length ? ` · ringed: ${f[i]!.marks.join(", ")}` : ""}`;
+    };
+    if (f.length === 1) return void console.log(`  [board: ${view.title} · ${f[0]!.fen}${drawn(0)}]`);
+    const moves = f.slice(1).map((x) => x.lastMove ?? "?").join(" ");
+    const how = view.speech ? `slides ${moves} as she says each move` : `slides ${moves}, ${view.gapMs} ms a move`;
+    console.log(`  [board: ${view.title} · ${how}${drawn(0)}]`);
   },
   // The review's pauses pass at once here (`skip`).
   now: () => Date.now() + skip,
