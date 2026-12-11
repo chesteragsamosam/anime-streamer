@@ -13,6 +13,7 @@
     "tts": "tsx scripts/tts.ts",
     "openings": "tsx scripts/build-openings.ts",
     "dryrun:talk": "tsx scripts/dry-run-talk.ts",
+    "explain": "tsx scripts/explain-game.ts",
     "tune:gemini": "tsx scripts/tune-gemini.ts",
     "test": "tsx --test \"server/**/*.test.ts\" \"shared/**/*.test.ts\"",
     "sfx": "tsx scripts/sfx.ts"

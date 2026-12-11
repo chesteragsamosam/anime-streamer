@@ -38,6 +38,14 @@ const schema = z.object({
   /** Patricia Skill_Level: 1–20 play like a human of a set rating (see SKILL_ELO), 21 = full strength. */
   ENGINE_SKILL_LEVEL: z.coerce.number().int().min(1).max(21).default(12),
 
+  /** Stockfish, only to explain moves (server/explain); never picks hers. Optional. */
+  STOCKFISH_PATH: z.string().default("./engine/stockfish.exe"),
+  /** How long Stockfish looks at each position (ms): short, so Patricia isn't slowed. */
+  EXPLAINER_MOVETIME_MS: z.coerce.number().int().min(50).max(2000).default(250),
+  /** Stockfish's threads: keep it low so Patricia keeps the CPU. */
+  EXPLAINER_THREADS: z.coerce.number().int().min(1).max(4).default(1),
+  EXPLAINER_HASH_MB: z.coerce.number().int().min(1).max(256).default(16),
+
   /** Google OAuth client (Web application) for reading Trixie's YouTube live chat. */
   YOUTUBE_CLIENT_ID: optional,
   YOUTUBE_CLIENT_SECRET: optional,
@@ -90,6 +98,9 @@ export const skillLabel = (level: number) => (level >= 21 ? "full strength" : `~
 export const enginePath = resolve(process.cwd(), config.PATRICIA_PATH);
 export const engineInstalled = existsSync(enginePath);
 
+export const stockfishPath = resolve(process.cwd(), config.STOCKFISH_PATH);
+export const stockfishInstalled = existsSync(stockfishPath);
+
 export const twitchChannel = config.TWITCH_CHANNEL.trim().replace(/^[@#]/, "").toLowerCase();
 export const youtubeRedirectUri = config.YOUTUBE_REDIRECT_URI ?? `http://localhost:${config.PORT}/youtube/callback`;
 export const twitchRedirectUri = config.TWITCH_REDIRECT_URI ?? `http://localhost:${config.PORT}/twitch/callback`;
@@ -108,6 +119,8 @@ export const brainChoice = (() => {
 export const isConfigured = {
   lichess: Boolean(config.LICHESS_TOKEN),
   engine: engineInstalled,
+  /** Optional: the explainer (server/explain). */
+  stockfish: stockfishInstalled,
   /** The app's id and secret are enough: Trixie signs in from the dashboard. */
   youtube: Boolean(config.YOUTUBE_CLIENT_ID && config.YOUTUBE_CLIENT_SECRET),
   twitch: Boolean(config.TWITCH_CLIENT_ID && config.TWITCH_CLIENT_SECRET),

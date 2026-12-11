@@ -12,6 +12,7 @@ import {
   SERVICES,
   SPEECH_OUTPUTS,
   type ClientToServerEvents,
+  type ExplainSettings,
   type FollowerGoal,
   type Emotion,
   type GameTalk,
@@ -37,6 +38,7 @@ type TestKind = Parameters<ClientToServerEvents["admin:test"]>[0];
 const SERVICE_LABEL: Record<ServiceName, string> = {
   lichess: "Lichess",
   engine: "Patricia engine",
+  stockfish: "Stockfish explainer",
   youtube: "YouTube",
   twitch: "Twitch",
   gemini: "Brain",
@@ -569,6 +571,8 @@ export function MoveCommentsPanel({ state, socket }: { state: StreamState; socke
             : "She stays quiet about moves."}
       </p>
 
+      <ExplainSwitches state={state} socket={socket} />
+
       <h3 className="col-head mt-6 mb-2">
         Thinking out loud (long games)
         <Hint>
@@ -595,6 +599,60 @@ export function MoveCommentsPanel({ state, socket }: { state: StreamState; socke
             : "She doesn't think out loud during games."}
       </p>
     </section>
+  );
+}
+
+const EXPLAIN_SWITCHES: [keyof ExplainSettings, string][] = [
+  ["reactions", "Explain blunders"],
+  ["evalCommand", "!eval in words"],
+  ["rephrase", "Gemini rewording"],
+];
+
+/** The Stockfish explainer (server/explain): it explains moves already played; Patricia still plays. */
+function ExplainSwitches({ state, socket }: { state: StreamState; socket: StreamSocket }) {
+  const ex = state.explain;
+  const missing = state.services.stockfish.state === "off";
+  const brainWrites = state.brain.settings.ownTalk === "brain";
+  return (
+    <>
+      <h3 className="col-head mt-6 mb-2">
+        Explaining moves (Stockfish)
+        <Hint>
+          Stockfish runs next to Patricia only to explain: one thread, a short look at each position, and it waits while
+          Patricia thinks. It never picks her moves. Fair play: during a game she only explains moves already played, a
+          blunder only once the board has punished it, and never names a move to play, a threat or a hanging piece. After
+          the game, !eval may name the better move.
+        </Hint>
+      </h3>
+      {missing && (
+        <p className="mb-2 rounded-lg bg-cloud px-3 py-2 text-sm font-semibold text-accent">
+          Stockfish isn&rsquo;t installed (engine/stockfish.exe, see engine/README.md): no explanations, and !eval shows
+          Patricia&rsquo;s number as before.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {EXPLAIN_SWITCHES.map(([key, label]) => (
+          <button
+            key={key}
+            className={`btn btn-sm ${ex[key] ? "btn-ink" : "btn-quiet"}`}
+            onClick={() => socket.emit("admin:explain", { [key]: !ex[key] })}
+          >
+            {label}: {ex[key] ? "on" : "off"}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-dim">
+        {ex.reactions
+          ? "After a blunder is punished on the board, she says what went wrong (“it left my knight on f3 hanging”). "
+          : "No blunder explanations. "}
+        {ex.evalCommand ? "!eval: Stockfish's score in words, the material and the latest punished blunder. " : "!eval: Patricia's number. "}
+        {ex.rephrase
+          ? brainWrites
+            ? "Gemini puts the explanation in her voice (only the facts; checked; it waits for approval unless auto-approve is on)."
+            : "Gemini rewording only works while Gemini writes her own talk (Who writes her lines)."
+          : "Explanations are said as written."}
+      </p>
+    </>
   );
 }
 

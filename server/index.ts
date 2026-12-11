@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import next from "next";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, QueueRole, ServerToClientEvents } from "../shared/types";
-import { brainChoice, config, dashboardBase, enginePath, isConfigured, twitchChannel, twitchRedirectUri, youtubeRedirectUri } from "./config";
+import { brainChoice, config, dashboardBase, enginePath, isConfigured, stockfishPath, twitchChannel, twitchRedirectUri, youtubeRedirectUri } from "./config";
 import { registerSockets } from "./sockets";
 import { startMusic } from "./music";
 import { startMood } from "./mood";
@@ -45,6 +45,10 @@ import { KNOWLEDGE_KEYS, type KnowledgeKey } from "../shared/memory";
 import { voice } from "./tts";
 import { voiceRoute } from "./tts/http";
 import { spendBlock, spendGuard } from "./spend-guard";
+import { StockfishEngine } from "./explain/stockfish";
+import { Explainer } from "./explain/explainer";
+import { loadRephraseSystem, Rephraser } from "./explain/rephrase";
+import type { DialogueLine } from "../shared/dialogue";
 
 // The stream may spend on Gemini and ElevenLabs (spend-guard.ts), unless "No paid calls" is on in
 // the control room, or Claude Code started this server to test something (then only with --spend).
@@ -231,6 +235,64 @@ ownTalk.useBrain(
     news: () => newsSinceLastLine(memory.recall(), Date.now()),
   }),
 );
+
+// The explainer: Stockfish looks at the game on stream (only when Patricia isn't thinking, one
+// thread, a short time per position) and she explains moves already played. It never picks her
+// moves: Patricia does. Optional: without the binary, !eval answers with Patricia's number as before.
+const stockfish = isConfigured.stockfish
+  ? new StockfishEngine({
+      path: stockfishPath,
+      threads: config.EXPLAINER_THREADS,
+      hashMb: config.EXPLAINER_HASH_MB,
+      onExit: (code) => log.warn("explain", `Stockfish stopped (code ${code ?? "?"}); it starts again with the next position`),
+    })
+  : null;
+// The optional Gemini hook: her voice for the explainer's facts, checked against them.
+const rephraser = new Rephraser({
+  brain: gemini,
+  paidOff: () => spendGuard.blockedBecause(brainSwitch?.provider ?? brainChoice.provider),
+  system: loadRephraseSystem(),
+  usage: (u) => {
+    const b = store.state.brain;
+    store.patchBrain({ calls: b.calls + 1, tokensIn: b.tokensIn + u.tokensIn, tokensOut: b.tokensOut + u.tokensOut });
+  },
+  log: { info: (m) => log.info("explain", m), warn: (m) => log.warn("explain", m) },
+});
+const explainer = new Explainer({
+  engine: stockfish,
+  movetimeMs: config.EXPLAINER_MOVETIME_MS,
+  state: () => store.state,
+  settings: () => store.state.explain,
+  patriciaBusy: () => store.state.bot.thinking,
+  // Paced like a blunder line (priority 80): said when she's quiet, or as soon as she's done.
+  speak: (req) => {
+    const line: DialogueLine = {
+      id: req.id,
+      category: "game_reaction",
+      trigger: "explain",
+      emotion: req.writer === "brain" ? req.emotion : req.voice,
+      text: req.text,
+      // Gemini's version carries its own audio tags.
+      ...(req.writer === "brain" ? { script: req.text } : {}),
+      cooldownGroup: "explain",
+      priority: 80,
+      enabled: true,
+      group: "explain",
+    };
+    const filler = Boolean(store.state.speaking?.filler);
+    const said = ownTalk.say(line, "game", { asWritten: true, brainWritten: req.writer === "brain" });
+    // The board comes first: an explanation cuts filler talk short, like a move comment.
+    if (said && filler) speechQueue.stop();
+    return said;
+  },
+  rephrase: (spoken) => rephraser.rephrase(spoken),
+  canRephrase: () => store.state.brain.settings.ownTalk === "brain" && rephraser.ready(),
+  service: (s) => store.setService("stockfish", s),
+  log: { info: (m) => log.info("explain", m), warn: (m) => log.warn("explain", m) },
+});
+store.on("change", () => explainer.sync());
+bot?.useExplainer(explainer);
+
 const brain = new Brain({
   gemini,
   paidOff: () => spendGuard.blockedBecause(brainSwitch?.provider ?? brainChoice.provider),
@@ -283,6 +345,7 @@ const twitch = twitchAuth
         join: (chatter, name) => viewerQueue.join(chatter, name),
         leave: (chatter) => viewerQueue.leave(chatter),
         ratings: async () => (bot ? bot.ratings() : null),
+        explain: () => explainer.evalReply(),
       },
       (message) => brain.onChat(message),
     )
@@ -306,6 +369,7 @@ const youtube = youtubeAuth
         join: (chatter, name) => viewerQueue.join(chatter, name),
         leave: (chatter) => viewerQueue.leave(chatter),
         ratings: async () => (bot ? bot.ratings() : null),
+        explain: () => explainer.evalReply(),
       },
       (message) => brain.onChat(message),
       { minPollMs: config.YOUTUBE_POLL_MIN_SEC * 1000 },
@@ -358,6 +422,7 @@ setInterval(() => {
   ownTalk.tick();
   brain.tick();
   idleTalk.tick();
+  explainer.sync();
 }, 1_000).unref();
 
 // Growing the channel: subscribe after a win, a members invite now and then, a question when chat goes quiet.
@@ -494,6 +559,7 @@ httpServer.listen(config.PORT, config.HOST, () => {
   log.info("server", `Overlay (OBS Browser Source): ${base}/overlay`);
   log.info("server", `Admin dashboard: ${base}/admin${token}`);
   if (!isConfigured.engine) log.warn("engine", `Patricia not found at ${enginePath}`);
+  if (!isConfigured.stockfish) log.info("explain", `Stockfish not found at ${stockfishPath}: no move explanations (optional, see engine/README.md)`);
   void bot?.start().catch((err: unknown) => log.error("lichess", err instanceof Error ? err.message : String(err)));
   void youtube?.start();
   void twitch?.start();
@@ -503,6 +569,7 @@ httpServer.listen(config.PORT, config.HOST, () => {
 const shutdown = () => {
   log.info("server", "Shutting down");
   void bot?.stop();
+  void stockfish?.quit();
   youtube?.stop();
   twitch?.stop();
   viewerQueue.stop();

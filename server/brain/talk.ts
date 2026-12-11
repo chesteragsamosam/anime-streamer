@@ -10,6 +10,7 @@ import { withKnowledge } from "./knowledge";
 import { gameTexts, type CultureAsk } from "./culture";
 import { PERSONA_PATH, personaBody } from "./persona";
 import { geminiErrorText, tidyDraft } from "./rewrite";
+import { fairPlayCheck } from "../explain/fair-play";
 
 /** What Gemini needs on top of persona.md when it writes her own talk. */
 const TALK_RULES = `
@@ -197,7 +198,8 @@ export class BrainTalk {
       this.deps.patch({ calls: view.calls + 1, tokensIn: view.tokensIn + result.usage.tokensIn, tokensOut: view.tokensOut + result.usage.tokensOut });
       this.deps.service({ state: "ok", detail: `${gemini.model} · answered in ${((this.now() - asked) / 1000).toFixed(1)} s` });
       const text = result.ok ? tidyDraft(result.line.text) : "";
-      const why = !result.ok ? result.reason : !stripTags(text) ? "nothing to say" : LINK.test(text) ? "has a link" : null;
+      const unfair = result.ok ? fairPlayCheck(this.deps.state().game, text) : null;
+      const why = !result.ok ? result.reason : !stripTags(text) ? "nothing to say" : LINK.test(text) ? "has a link" : unfair ? `fair play: ${unfair}` : null;
       if (why) {
         this.deps.patch({ dropped: view.dropped + 1 });
         this.deps.log.info(`Nothing for “${line.group}”: ${why}`);

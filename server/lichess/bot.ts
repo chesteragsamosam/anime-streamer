@@ -181,6 +181,13 @@ export class LichessBot {
   useQueue(line: ChallengeLine) {
     this.line = line;
   }
+
+  /** The Stockfish explainer (server/explain), when it's on: it says blunders once they're punished. */
+  private explainer: { ownsBlunders(): boolean } | null = null;
+
+  useExplainer(explainer: { ownsBlunders(): boolean } | null) {
+    this.explainer = explainer;
+  }
   private searches = 0;
   private engineReady = false;
   private readonly stopper = new AbortController();
@@ -951,7 +958,10 @@ export class LichessBot {
     const chosen = lines.find((l) => l.pv[0] === result.move) ?? best;
     if (this.featuredId !== g.id) return { reaction: null, chosen: chosen.score };
 
-    const own = judgeOwnMove({ fen: g.replay.fen, best, chosen });
+    // Fair play: her own blunder isn't announced the moment she plays it (her opponent could be
+    // watching and would know to look for it). She notices it after their reply, as below.
+    const ownJudged = judgeOwnMove({ fen: g.replay.fen, best, chosen });
+    const own = ownJudged?.trigger === "trixie_blunder" ? null : ownJudged;
     let theirs: Judgement | null = null;
     const theirMove = g.replay.uci.at(-1);
     if (theirMove) {
@@ -963,6 +973,8 @@ export class LichessBot {
         log.warn("lichess", `Could not judge ${g.opponent}'s move: ${errText(err)}`);
       }
     }
+    // The explainer says blunders itself, with what happened, once the board has punished them.
+    if (theirs && this.explainer?.ownsBlunders() && (theirs.trigger === "trixie_blunder" || theirs.trigger === "opponent_blunder")) theirs = null;
     return { reaction: pickReaction(own, theirs), chosen: chosen.score };
   }
 

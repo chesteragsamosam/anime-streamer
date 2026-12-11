@@ -211,6 +211,7 @@ function Columns({ main, side }: { main: ReactNode; side: ReactNode }) {
 const SERVICE_SHORT: Record<ServiceName, string> = {
   lichess: "Lichess",
   engine: "Engine",
+  stockfish: "Explainer",
   youtube: "YouTube",
   twitch: "Twitch",
   gemini: "Brain",

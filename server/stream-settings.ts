@@ -8,6 +8,7 @@ import {
   MUSING_MODES,
   SPEECH_OUTPUTS,
   type Announcement,
+  type ExplainSettings,
   type FollowerGoal,
   type BrainSettings,
   type GameTalk,
@@ -33,6 +34,8 @@ export interface StreamSettings {
   goal: FollowerGoal;
   /** "No paid calls": Gemini and ElevenLabs stay off (for testing without spending). See spend-guard.ts. */
   noSpend: boolean;
+  /** The Stockfish explainer (server/explain). */
+  explain: ExplainSettings;
 }
 
 export const defaultStreamSettings = (): StreamSettings => ({
@@ -44,7 +47,18 @@ export const defaultStreamSettings = (): StreamSettings => ({
   gameTalk: defaultGameTalk(),
   brain: defaultBrainSettings(),
   noSpend: false,
+  explain: defaultExplain(),
 });
+
+/** Explanations and the Stockfish !eval on; Gemini rewording off until you switch it on. */
+export const defaultExplain = (): ExplainSettings => ({ reactions: true, evalCommand: true, rephrase: false });
+
+/** The explainer's switches with the valid parts of `patch`. */
+export function mergeExplain(base: ExplainSettings, patch: unknown): ExplainSettings {
+  const p = (patch && typeof patch === "object" ? patch : {}) as Record<string, unknown>;
+  const pick = (k: keyof ExplainSettings) => (typeof p[k] === "boolean" ? (p[k] as boolean) : base[k]);
+  return { reactions: pick("reactions"), evalCommand: pick("evalCommand"), rephrase: pick("rephrase") };
+}
 
 export const isMoveCommentMode = (v: unknown): v is MoveCommentMode => (MOVE_COMMENT_MODES as readonly unknown[]).includes(v);
 export const isMusingMode = (v: unknown): v is MusingMode => (MUSING_MODES as readonly unknown[]).includes(v);
@@ -96,6 +110,7 @@ export function loadStreamSettings(path = STREAM_SETTINGS_PATH): StreamSettings 
       brain: mergeBrainSettings(d.brain, raw.brain),
       goal: mergeGoal(d.goal, raw.goal),
       noSpend: typeof raw.noSpend === "boolean" ? raw.noSpend : d.noSpend,
+      explain: mergeExplain(d.explain, raw.explain),
     };
   } catch {
     return d;

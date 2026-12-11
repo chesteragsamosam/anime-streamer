@@ -125,6 +125,7 @@ export function buildGameView(
     timeControl: full.clock ? formatClock(full.clock.initial / 1000, full.clock.increment / 1000) : undefined,
     clockLimit: full.clock ? { initialMs: full.clock.initial, incrementMs: full.clock.increment } : undefined,
     rated: full.rated,
+    ...(full.initialFen && full.initialFen !== "startpos" ? { initialFen: full.initialFen } : {}),
     opening: openingFor(replay.san, full.initialFen),
     evalCp: engine.evalCp,
     mate: engine.mate,

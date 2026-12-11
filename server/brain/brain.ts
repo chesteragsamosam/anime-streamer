@@ -6,6 +6,7 @@ import { chatPrompt } from "./context";
 import { withKnowledge } from "./knowledge";
 import { gameTexts, type CultureAsk } from "./culture";
 import { checkLine } from "./moderate";
+import { fairPlayCheck } from "../explain/fair-play";
 
 /** A reply that arrives this long after the message is old news: dropped. */
 const MAX_AGE_MS = 30_000;
@@ -232,7 +233,10 @@ export class Brain {
       this.deps.patch({ calls: view.calls + 1, tokensIn: view.tokensIn + result.usage.tokensIn, tokensOut: view.tokensOut + result.usage.tokensOut });
       this.deps.service({ state: "ok", detail: `${gemini.model} · answered in ${((this.now() - asked) / 1000).toFixed(1)} s` });
 
-      const checked = result.ok ? checkLine(result.line, message.text) : { ok: false as const, reason: result.reason };
+      const moderated = result.ok ? checkLine(result.line, message.text) : { ok: false as const, reason: result.reason };
+      // Fair play: during a game, no move nobody played, no advice (the opponent may be watching).
+      const unfair = moderated.ok ? fairPlayCheck(this.deps.state().game, moderated.text) : null;
+      const checked = unfair ? { ok: false as const, reason: `fair play: ${unfair}` } : moderated;
       if (!checked.ok) {
         this.deps.patch({ dropped: view.dropped + 1 });
         this.deps.log.info(`No reply to ${message.displayName}: ${checked.reason}`);

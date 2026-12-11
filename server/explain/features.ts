@@ -1,0 +1,321 @@
+import { Chess, type Color as ChessColor, type Move, type PieceSymbol, type Square } from "chess.js";
+import { moveEvents } from "../lichess/move-events";
+import type { LastMove } from "../lichess/game-state";
+import type { Side } from "./judge";
+
+/**
+ * Chess facts behind an explanation, found by playing Stockfish's line on a real board (chess.js):
+ * what a bad move lost and how (a piece left hanging, a fork, a pin…), and the material count.
+ * Pure functions; nothing here talks to the engine.
+ */
+
+export const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+export const PIECE_NAME: Record<PieceSymbol, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+
+/** How far into a line material is counted (plies). Long enough for a fork and its capture. */
+const LINE_PLIES = 10;
+/** A loss that only sticks deeper in the line than this isn't what made the move bad. */
+const MAX_LOSS_PLY = 7;
+
+const colorOf = (c: ChessColor): Side => (c === "w" ? "white" : "black");
+export const other = (s: Side): Side => (s === "white" ? "black" : "white");
+
+/** One move of a line, played on a board. */
+export interface Step {
+  san: string;
+  uci: string;
+  color: Side;
+  piece: PieceSymbol;
+  from: Square;
+  to: Square;
+  /** The piece it took, and where that piece stood (differs from `to` only en passant). */
+  captured?: PieceSymbol;
+  capturedOn?: Square;
+  /** The position before this move. */
+  before: string;
+}
+
+function toStep(m: Move, before: string): Step {
+  const capturedOn = m.captured ? ((m.flags.includes("e") ? `${m.to[0]}${m.from[1]}` : m.to) as Square) : undefined;
+  return {
+    san: m.san,
+    uci: `${m.from}${m.to}${m.promotion ?? ""}`,
+    color: colorOf(m.color),
+    piece: m.piece,
+    from: m.from,
+    to: m.to,
+    captured: m.captured,
+    capturedOn,
+    before,
+  };
+}
+
+/** Plays one UCI move (castling as e1g1). Null when it isn't legal. */
+export function playUci(chess: Chess, uci: string): Step | null {
+  const before = chess.fen();
+  try {
+    const m = chess.move({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] });
+    return toStep(m, before);
+  } catch {
+    return null;
+  }
+}
+
+/** Plays the line from `fen`, at most `max` moves; stops at the first illegal one. */
+export function walk(fen: string, uci: readonly string[], max = uci.length): Step[] {
+  let chess: Chess;
+  try {
+    chess = new Chess(fen);
+  } catch {
+    return [];
+  }
+  const out: Step[] = [];
+  for (const m of uci.slice(0, max)) {
+    const step = playUci(chess, m);
+    if (!step) break;
+    out.push(step);
+  }
+  return out;
+}
+
+/** The position after a step. */
+export function fenAfter(step: Step): string {
+  const chess = new Chess(step.before);
+  playUci(chess, step.uci);
+  return chess.fen();
+}
+
+/** The step as move-events.ts wants it. */
+const lastMove = (s: Step): LastMove => {
+  const chess = new Chess(s.before);
+  const m = chess.move({ from: s.from, to: s.to, promotion: s.uci[4] });
+  return { piece: m.piece, color: s.color, san: m.san, flags: m.flags, promotion: m.promotion, from: m.from, to: m.to, captured: m.captured };
+};
+
+export type Tactic = "royal fork" | "knight fork" | "fork" | "double check" | "discovered check" | "skewer" | "pin";
+
+/** Most telling first. move-events.ts triggers from the mover's side ("my_…"). */
+const TACTICS: [string, Tactic][] = [
+  ["my_royal_fork", "royal fork"],
+  ["my_knight_fork", "knight fork"],
+  ["my_fork", "fork"],
+  ["my_double_check", "double check"],
+  ["my_discovered_check", "discovered check"],
+  ["my_skewer", "skewer"],
+  ["my_pin", "pin"],
+];
+
+/** The tactic a move makes, if any (a fork, a pin, a skewer, a discovered or double check). */
+export function tacticOf(step: Step): Tactic | undefined {
+  try {
+    const triggers = new Set(moveEvents(step.before, lastMove(step), step.color).map((e) => e.trigger));
+    return TACTICS.find(([t]) => triggers.has(t))?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+/** What a bad move cost, from Stockfish's best line after it. */
+export interface LossFacts {
+  /** Who made the bad move. */
+  loser: Side;
+  /** Points of material the loser is down at the end of the line, against before the bad move (≥ 1). */
+  net: number;
+  /**
+   * The loser's pieces taken in the line, and the other side's pieces the loser took (the bad move
+   * included), even trades taken out, most valuable first: "a bishop for a pawn".
+   */
+  lost: PieceSymbol[];
+  won: PieceSymbol[];
+  /** The capture that makes the loss stick: from it to the end of the line the loser stays down. */
+  victim: {
+    piece: PieceSymbol;
+    /** Where it was taken. */
+    square: Square;
+    /** Which move of the punishing line takes it (1 = the very next move). */
+    at: number;
+    /** That move, UCI and SAN. */
+    uci: string;
+    san: string;
+    /** The piece that takes it. */
+    by: PieceSymbol;
+    /** Nothing of the loser's guarded its square after the bad move. */
+    undefended: boolean;
+  };
+  /** The punishing line, UCI, up to and including that capture. */
+  line: string[];
+  /** The punishing line's first move was a tactic (only when the victim falls later, not at once). */
+  tactic?: Tactic;
+}
+
+/** The loser's material minus the other side's (points). */
+function balance(fen: string, loser: Side): number {
+  let w = 0;
+  let b = 0;
+  for (const ch of fen.split(" ")[0] ?? "") {
+    const kind = ch.toLowerCase() as PieceSymbol;
+    if (!(kind in VALUE)) continue;
+    if (ch === kind) b += VALUE[kind];
+    else w += VALUE[kind];
+  }
+  return loser === "white" ? w - b : b - w;
+}
+
+/** Takes out even trades (a bishop for a knight, a rook for a rook): what's left is the real loss. */
+export function cancelTrades(lost: readonly PieceSymbol[], won: readonly PieceSymbol[]): { lost: PieceSymbol[]; won: PieceSymbol[] } {
+  const byValue = (a: PieceSymbol, b: PieceSymbol) => VALUE[b] - VALUE[a];
+  const l = [...lost].sort(byValue);
+  const w = [...won].sort(byValue);
+  for (let i = 0; i < l.length; ) {
+    const j = w.findIndex((p) => VALUE[p] === VALUE[l[i]]);
+    if (j >= 0) {
+      l.splice(i, 1);
+      w.splice(j, 1);
+    } else i++;
+  }
+  return { lost: l, won: w };
+}
+
+/**
+ * What `move` (UCI, played in `fenBefore`) cost, if Stockfish's best reply line `refutation`
+ * (UCI, from the position after the move) wins material: null when it doesn't (the move may still
+ * be bad, for reasons a material count can't tell).
+ */
+export function lossFacts(fenBefore: string, move: string, refutation: readonly string[]): LossFacts | null {
+  let chess: Chess;
+  try {
+    chess = new Chess(fenBefore);
+  } catch {
+    return null;
+  }
+  const bad = playUci(chess, move);
+  if (!bad) return null;
+  const loser = bad.color;
+  const fenAfterBad = chess.fen();
+  const all = walk(fenAfterBad, refutation);
+  // Count to LINE_PLIES, and on through a capture sequence that is still going.
+  let end = Math.min(all.length, LINE_PLIES);
+  while (end < all.length && all[end - 1]?.captured) end++;
+  const steps = all.slice(0, end);
+  if (steps.length === 0) return null;
+
+  const start = balance(fenBefore, loser);
+  const down = steps.map((s) => start - balance(fenAfter(s), loser));
+  const net = down.at(-1)!;
+  if (net < 1) return null;
+  // The capture after which the loser stays down at least `net` to the end of the line: that's
+  // where the loss sticks (anything taken before it was traded back).
+  let k = down.length - 1;
+  while (k > 0 && down[k - 1] >= net) k--;
+  const sticks = steps[k];
+  if (!sticks.captured || !sticks.capturedOn || sticks.color === loser || k + 1 > MAX_LOSS_PLY) return null;
+
+  const lostAll: PieceSymbol[] = [];
+  const wonAll: PieceSymbol[] = bad.captured ? [bad.captured] : [];
+  for (const s of steps) if (s.captured) (s.color === loser ? wonAll : lostAll).push(s.captured);
+  const { lost, won } = cancelTrades(lostAll, wonAll);
+  return {
+    loser,
+    net,
+    lost,
+    won,
+    victim: {
+      piece: sticks.captured,
+      square: sticks.capturedOn,
+      at: k + 1,
+      uci: sticks.uci,
+      san: sticks.san,
+      by: sticks.piece,
+      undefended: new Chess(fenAfterBad).attackers(sticks.capturedOn, loser === "white" ? "w" : "b").length === 0,
+    },
+    line: steps.slice(0, k + 1).map((s) => s.uci),
+    tactic: k > 0 ? tacticOf(steps[0]) : undefined,
+  };
+}
+
+/**
+ * What the mover could have won with Stockfish's best line `best` from `fen` (after the game:
+ * "it missed a free bishop"). Null when the best line wins less than two points.
+ */
+export function missedGain(fen: string, best: readonly string[]): { gain: number; won: PieceSymbol[]; lost: PieceSymbol[] } | null {
+  const steps = walk(fen, best, LINE_PLIES);
+  if (steps.length === 0) return null;
+  const mover = steps[0].color;
+  const gain = balance(fenAfter(steps.at(-1)!), mover) - balance(fen, mover);
+  if (gain < 2) return null;
+  const wonAll: PieceSymbol[] = [];
+  const lostAll: PieceSymbol[] = [];
+  for (const s of steps) if (s.captured) (s.color === mover ? wonAll : lostAll).push(s.captured);
+  const { lost, won } = cancelTrades(wonAll, lostAll);
+  // From the mover's side: `lost` above is what they'd have won.
+  return { gain, won: lost, lost: won };
+}
+
+/**
+ * Whether the game really went the way the explanation says, so it can be told live (fair play:
+ * a bad move is only explained once it was punished on the board). `actual`: the moves played
+ * after the bad move, UCI. Settled when the victim was taken:
+ * - at once, by the line's own move, or by any move if nothing guarded it;
+ * - or later, by the punishing side playing the line's moves (the loser's replies may differ).
+ * Returns how many moves after the bad move it was settled, or null (not yet, or not like that).
+ */
+export function settledAt(facts: LossFacts, fenAfterBad: string, actual: readonly string[]): number | null {
+  const played = walk(fenAfterBad, actual.slice(0, facts.victim.at));
+  if (played.length < facts.victim.at) return null;
+  const taken = played[facts.victim.at - 1];
+  if (!taken || taken.capturedOn !== facts.victim.square || taken.captured !== facts.victim.piece) return null;
+  if (facts.victim.at === 1) return taken.uci === facts.victim.uci || facts.victim.undefended ? 1 : null;
+  // The punishing side's moves (1st, 3rd, …) are the line's.
+  for (let i = 0; i < facts.victim.at; i += 2) if (played[i]?.uci !== facts.line[i]) return null;
+  return facts.victim.at;
+}
+
+/** Material in words, from `side`'s view: "up a pawn", "down the exchange", "level". */
+export function materialWords(fen: string, side: Side): { diff: number; words: string } {
+  const diff = balance(fen, side);
+  const a = Math.abs(diff);
+  if (a === 0) return { diff, words: "level" };
+  const amount =
+    a === 1 ? "a pawn" : a === 2 ? "two pawns" : a === 3 ? "a piece" : a === 4 ? "a piece and a pawn" : a === 5 ? "a rook" : a === 9 ? "a queen" : `${a} points`;
+  return { diff, words: `${diff > 0 ? "up" : "down"} ${amount}` };
+}
+
+/** The bishop pair: two bishops against fewer. */
+export function bishopPair(fen: string): Side | null {
+  const board = fen.split(" ")[0] ?? "";
+  const w = (board.match(/B/g) ?? []).length;
+  const b = (board.match(/b/g) ?? []).length;
+  if (w >= 2 && b < 2) return "white";
+  if (b >= 2 && w < 2) return "black";
+  return null;
+}
+
+/** "the bishop", "a bishop for a pawn", "a rook and a knight"… */
+export function piecesWords(lost: readonly PieceSymbol[], won: readonly PieceSymbol[]): string {
+  const list = (ps: readonly PieceSymbol[]) => {
+    const names = ps.filter((p) => p !== "k").map((p) => `a ${PIECE_NAME[p]}`);
+    return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  };
+  const gave = list(lost.slice(0, 2));
+  const got = list(won.slice(0, 2));
+  return got ? `${gave} for ${got}` : gave;
+}
+
+/** "knight to f3", "bishop takes e5", "castling short", "pawn to e8, making a queen". Check signs aren't said. */
+export function moveWords(san: string): string {
+  const s = san.replace(/[+#!?]+$/g, "");
+  if (s === "O-O") return "castling short";
+  if (s === "O-O-O") return "castling long";
+  const m = /^([KQRBN])?([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([QRBN]))?$/.exec(s);
+  if (!m) return san;
+  const piece = m[1] ? PIECE_NAME[m[1].toLowerCase() as PieceSymbol] : "pawn";
+  const promo = m[5] ? `, making a ${PIECE_NAME[m[5].toLowerCase() as PieceSymbol]}` : "";
+  return `${piece} ${m[3] ? "takes" : "to"} ${m[4]}${promo}`;
+}
+
+/** "21.Bc4" / "21...Bxf3": SAN with its move number, from the position it was played in. */
+export function numbered(fenBefore: string, san: string): string {
+  const parts = fenBefore.split(" ");
+  const n = Number(parts[5]) || 1;
+  return parts[1] === "b" ? `${n}...${san}` : `${n}.${san}`;
+}

@@ -148,6 +148,7 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
     socket.on("admin:noSpend", (on) => store.setNoSpend(on));
     socket.on("admin:goal", (patch) => store.setGoal(patch));
     socket.on("admin:gameTalk", (patch) => store.setGameTalk(patch));
+    socket.on("admin:explain", (patch) => store.setExplain(patch));
     socket.on("admin:brain", (patch) => store.setBrainSettings(patch));
     socket.on("admin:brainTest", () => {
       // A sample chatter asks her something (never a !command).

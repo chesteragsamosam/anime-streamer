@@ -9,7 +9,8 @@ import type { QuickAction, QuickResult } from "./quick";
 export const EMOTIONS = ["neutral", "happy", "smug", "thinking", "shocked", "sad", "angry", "scared"] as const;
 export type Emotion = (typeof EMOTIONS)[number];
 
-export const SERVICES = ["lichess", "engine", "youtube", "twitch", "gemini", "elevenlabs"] as const;
+/** "stockfish": the second engine that only explains moves (server/explain), never plays them. */
+export const SERVICES = ["lichess", "engine", "stockfish", "youtube", "twitch", "gemini", "elevenlabs"] as const;
 export type ServiceName = (typeof SERVICES)[number];
 
 /** off = not configured, ready = configured but not connected yet. */
@@ -57,6 +58,19 @@ export type MoveCommentMode = (typeof MOVE_COMMENT_MODES)[number];
 /** How often she thinks out loud during quiet stretches of a game (a paragraph about how it's going). */
 export const MUSING_MODES = ["often", "sometimes", "off"] as const;
 export type MusingMode = (typeof MUSING_MODES)[number];
+
+/**
+ * The Stockfish explainer (server/explain): Stockfish looks at the game on stream and she explains
+ * moves already played. Patricia still picks every move. Saved with the stream settings.
+ */
+export interface ExplainSettings {
+  /** She explains a blunder out loud once the board has punished it (hers or her opponent's). */
+  reactions: boolean;
+  /** !eval answers with Stockfish's view in words. Off: Patricia's number, as before. */
+  evalCommand: boolean;
+  /** Gemini rewords her explanations in her voice (only the facts; only when Gemini writes her own talk). */
+  rephrase: boolean;
+}
 
 /** How she paces her talk during a game (shared/game-talk.ts). */
 export interface GameTalk {
@@ -344,6 +358,8 @@ export interface GameView {
   mate?: number;
   /** Her evaluations so far, one per move she thought about. */
   evalHistory?: EvalSample[];
+  /** The starting position, when the game didn't start from the usual one ("From position"). */
+  initialFen?: string;
   opponentInfo?: OpponentInfo;
   /** The opening so far, the way lichess.org names it. Missing before the first named position. */
   opening?: OpeningView;
@@ -616,6 +632,8 @@ export interface StreamState {
   /** Her follower counts as the platforms report them, for the goal. */
   followers: FollowerCounts;
   gameTalk: GameTalk;
+  /** The Stockfish explainer's switches. */
+  explain: ExplainSettings;
   /** ElevenLabs model and character use this session. */
   voice: VoiceUsage;
   /** Gemini: chat-reply settings and token use this session. */
@@ -683,6 +701,8 @@ export interface ClientToServerEvents {
   /** The follower goal in the overlay's info bar. */
   "admin:goal": (patch: Partial<FollowerGoal>) => void;
   "admin:gameTalk": (patch: Partial<GameTalk>) => void;
+  /** The Stockfish explainer: blunder explanations, !eval, Gemini rewording. */
+  "admin:explain": (patch: Partial<ExplainSettings>) => void;
   /** Gemini chat replies: on/off, who she answers and how often. */
   "admin:brain": (patch: Partial<BrainSettings>) => void;
   /** Ask Gemini to answer a sample chat message now (skips the filter and cooldowns). */

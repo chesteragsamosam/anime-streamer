@@ -23,6 +23,8 @@ export interface CommandDeps {
   leave(chatter: Chatter): string;
   /** Trixie's Lichess ratings, or null when Lichess can't be reached. */
   ratings(): Promise<Ratings | null>;
+  /** The Stockfish explainer's !eval reply (server/explain), or null: then Patricia's number, as before. */
+  explain?(): Promise<string | null>;
 }
 
 const ALIASES: Record<string, string> = {
@@ -143,7 +145,7 @@ export async function runCommand(name: string, args: string[], chatter: Chatter,
     case "queue":
       return queueText(s, chatter);
     case "eval":
-      return evalText(s.game);
+      return (await deps.explain?.().catch(() => null)) ?? evalText(s.game);
     case "record":
       return recordText(s);
     case "rating":

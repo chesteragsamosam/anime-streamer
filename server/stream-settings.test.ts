@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ANNOUNCEMENT_MAX, outputKind } from "../shared/types";
 import { defaultGameTalk } from "../shared/game-talk";
-import { defaultGoal, defaultStreamSettings, loadStreamSettings, mergeAnnouncement, mergeGoal, mergeSpeechOutput, saveStreamSettings } from "./stream-settings";
+import { defaultExplain, defaultGoal, defaultStreamSettings, loadStreamSettings, mergeAnnouncement, mergeExplain, mergeGoal, mergeSpeechOutput, saveStreamSettings } from "./stream-settings";
 
 test("speech output keeps valid choices and ignores anything else", () => {
   const base = { talk: "voice", chat: "voice" } as const;
@@ -47,7 +47,7 @@ test("settings survive a restart, and a broken file falls back to defaults", () 
   const dir = mkdtempSync(join(tmpdir(), "stream-settings-"));
   const path = join(dir, "stream-settings.json");
   assert.deepEqual(loadStreamSettings(path), defaultStreamSettings());
-  const saved = { speechOutput: { talk: "text", chat: "voice" }, announcement: { text: "Hi", on: true }, moveComments: "special", musings: "often", gameTalk: { longGameMin: 10, lowClockMin: 2, moveGapSec: 20, urgentPriority: 80, feelingGapSec: 8, maxSilenceSec: 45 }, brain: { ownTalk: "scripted", ownTalkGapSec: 30, chatReplies: "brain", mentionsOnly: true, replyGapSec: 30, userGapSec: 90, chancePct: 10, welcomeNewcomers: false, subscribeAfterWin: false, memberInviteMin: 30, chatQuietMin: 0, talkLength: "story", geminiRpm: 15, geminiTpm: 1_000_000, geminiRpd: 1500 }, noSpend: true, goal: { on: true, target: 50, label: "Road to 50" } } as const;
+  const saved = { speechOutput: { talk: "text", chat: "voice" }, announcement: { text: "Hi", on: true }, moveComments: "special", musings: "often", gameTalk: { longGameMin: 10, lowClockMin: 2, moveGapSec: 20, urgentPriority: 80, feelingGapSec: 8, maxSilenceSec: 45 }, brain: { ownTalk: "scripted", ownTalkGapSec: 30, chatReplies: "brain", mentionsOnly: true, replyGapSec: 30, userGapSec: 90, chancePct: 10, welcomeNewcomers: false, subscribeAfterWin: false, memberInviteMin: 30, chatQuietMin: 0, talkLength: "story", geminiRpm: 15, geminiTpm: 1_000_000, geminiRpd: 1500 }, noSpend: true, goal: { on: true, target: 50, label: "Road to 50" }, explain: { reactions: false, evalCommand: true, rephrase: true } } as const;
   saveStreamSettings(saved, path);
   assert.deepEqual(loadStreamSettings(path), saved);
   // A file from before move comments and musings (or with bad values) gets the defaults.
@@ -56,6 +56,7 @@ test("settings survive a restart, and a broken file falls back to defaults", () 
   assert.equal(loadStreamSettings(path).musings, "sometimes");
   assert.equal(loadStreamSettings(path).noSpend, false, "paid calls are on unless you switched them off");
   assert.deepEqual(loadStreamSettings(path).gameTalk, defaultGameTalk());
+  assert.deepEqual(loadStreamSettings(path).explain, defaultExplain(), "a file from before the explainer gets its defaults");
   // Out-of-range numbers are kept in range, junk is ignored.
   writeFileSync(path, JSON.stringify({ gameTalk: { moveGapSec: -5, feelingGapSec: "soon", longGameMin: 999 } }));
   const talk = loadStreamSettings(path).gameTalk;
@@ -64,4 +65,12 @@ test("settings survive a restart, and a broken file falls back to defaults", () 
   assert.equal(talk.longGameMin, 180);
   writeFileSync(path, "{ nope");
   assert.deepEqual(loadStreamSettings(path), defaultStreamSettings());
+});
+
+test("the explainer's switches: explanations and !eval on, Gemini rewording off; junk is ignored", () => {
+  const d = defaultExplain();
+  assert.deepEqual(d, { reactions: true, evalCommand: true, rephrase: false });
+  assert.deepEqual(mergeExplain(d, { rephrase: true }), { ...d, rephrase: true });
+  assert.deepEqual(mergeExplain(d, { reactions: "no", evalCommand: 0, extra: true }), d);
+  assert.deepEqual(mergeExplain(d, null), d);
 });
