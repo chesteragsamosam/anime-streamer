@@ -50,6 +50,7 @@ import { spendBlock, spendGuard } from "./spend-guard";
 import { StockfishEngine } from "./explain/stockfish";
 import { BoardBanter } from "./explain/banter";
 import { Explainer, type SpeakRequest } from "./explain/explainer";
+import { appendReviewPgn, REVIEW_PGN_PATH } from "./explain/review-pgn";
 import { loadRephraseSystem, Rephraser } from "./explain/rephrase";
 import type { DialogueLine } from "../shared/dialogue";
 
@@ -306,6 +307,11 @@ const explainer = new Explainer({
   speak: (req) => sayExplained(req),
   talking: () => ownTalk.busy(),
   showReview: (view) => store.setReview(view),
+  // Every reviewed game, with what she said, in one PGN file (data/reviews.pgn).
+  saveReview: (game) => {
+    appendReviewPgn(game);
+    log.info("explain", `Saved the review of ${game.white.name} vs ${game.black.name} to ${REVIEW_PGN_PATH}`);
+  },
   rephrase: (spoken) => rephraser.rephrase(spoken),
   canRephrase: () => store.state.brain.settings.ownTalk === "brain" && rephraser.ready(),
   service: (s) => store.setService("stockfish", s),

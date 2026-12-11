@@ -8,6 +8,7 @@ import { positionalReason } from "./positional";
 import { playbackMs } from "../../shared/review-board";
 import { judgeMove, type Side } from "./judge";
 import type { Analysis, AnalysisEngine } from "./stockfish";
+import type { ReviewedGame } from "./review-pgn";
 
 /**
  * The explainer: follows the game on stream, has Stockfish look at each new position in the
@@ -78,6 +79,8 @@ export interface ExplainerDeps {
   rephrase?: (spoken: Spoken) => Promise<{ text: string; emotion: Emotion } | null>;
   /** Gemini writes her own talk right now (and may be asked). */
   canRephrase?: () => boolean;
+  /** A review is over (said to the end or cut short): the game with what she said, for the PGN file (review-pgn.ts). */
+  saveReview?: (game: ReviewedGame) => void;
   service(status: ServiceStatus): void;
   log: { info(msg: string): void; warn(msg: string): void };
   now?: () => number;
@@ -105,6 +108,8 @@ interface Tracked {
   told: Set<number>;
   live: boolean;
   names: Names;
+  /** The game as last seen on stream: players, ratings, clock, opening (the PGN's headers). */
+  view: GameView;
   /** When we saw the game end live (ms), for the after-game review; null while it's on or if we never saw it live. */
   endedAt: number | null;
   status: string;
@@ -116,7 +121,11 @@ interface Tracked {
     asked: boolean;
     /** Every moment of the review, worded, with what the board shows meanwhile. */
     /** Every step of the review, worded; no line: the board just plays (going through the game). */
-    steps?: { req?: SpeakRequest; board: ReviewView }[];
+    steps?: { req?: SpeakRequest; board: ReviewView; ply?: number }[];
+    /** What she said so far, with the move each line was about (the PGN's comments). */
+    said: { ply: number; text: string }[];
+    /** Written to the PGN file. */
+    saved: boolean;
     /** The step on the board now (-1: not started). */
     at: number;
     /** When it went up; she was heard saying it; when she went quiet after. */
@@ -201,7 +210,8 @@ export class Explainer {
         names: { white: g.white.name, black: g.black.name, trixie: g.trixieColor },
         endedAt: null,
         status: g.status,
-        review: { done: false, asked: false, at: -1, shownAt: 0, heard: false, quietAt: null, tryAt: 0 },
+        view: g,
+        review: { done: false, asked: false, at: -1, shownAt: 0, heard: false, quietAt: null, tryAt: 0, said: [], saved: false },
       };
       this.game = t;
       this.wanted = null;
@@ -209,6 +219,7 @@ export class Explainer {
     // Seen ending live: time for the review (not after a restart, not for an aborted game).
     if (t.live && !isLive(g) && t.endedAt === null) t.endedAt = this.now();
     t.live = isLive(g);
+    t.view = g;
     t.status = g.status;
     t.winner = g.winner;
     if (t.san.length === g.moves.length && t.san.at(-1) === g.moves.at(-1)) return t;
@@ -451,6 +462,38 @@ export class Explainer {
       this.deps.showReview?.(null);
       if (r.steps && r.at < r.steps.length - 1) this.deps.log.info(`Review of game ${t.id} cut short at ${r.at + 1} of ${r.steps.length}`);
     }
+    if (r.said.length && !r.saved) {
+      r.saved = true;
+      this.saveReview(t);
+    }
+  }
+
+  /** The reviewed game, with what she said, to the PGN file (all games in one). */
+  private saveReview(t: Tracked) {
+    if (!this.deps.saveReview) return;
+    const v = t.view;
+    const player = (p: GameView["white"]) => ({ name: p.name, ...(p.rating ? { rating: p.rating } : {}), ...(p.title ? { title: p.title } : {}) });
+    try {
+      this.deps.saveReview({
+        id: t.id,
+        url: v.url,
+        endedAt: t.endedAt ?? this.now(),
+        white: player(v.white),
+        black: player(v.black),
+        status: t.status,
+        winner: t.winner,
+        start: t.fens[0]!,
+        san: [...t.san],
+        rated: v.rated,
+        speed: v.speed,
+        clockLimit: v.clockLimit,
+        opening: v.opening,
+        marks: [...t.stories.values()].map((s) => ({ ply: s.ply, verdict: s.verdict, ...(s.better ? { better: s.better.san } : {}) })),
+        comments: [...t.review.said],
+      });
+    } catch (err) {
+      this.deps.log.warn(`Couldn't save the review of game ${t.id} as PGN: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /**
@@ -479,7 +522,7 @@ export class Explainer {
           kind: "review",
           boardKey: id,
         };
-        return { req, board };
+        return { req, board, ply: step.ply };
       });
       const rephrase = this.deps.rephrase;
       if (this.deps.settings().rephrase && rephrase && (this.deps.canRephrase?.() ?? false)) {
@@ -528,6 +571,7 @@ export class Explainer {
       r.tryAt = now + (r.at >= 0 ? 1_000 : REVIEW_RETRY_MS);
       return;
     }
+    if (next.req && next.ply !== undefined) r.said.push({ ply: next.ply, text: next.req.text });
     r.at += 1;
     r.shownAt = now;
     r.quietAt = null;

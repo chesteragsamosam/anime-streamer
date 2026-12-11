@@ -151,6 +151,13 @@ shows whether it's running.
   back. Stockfish first looks at any positions it skipped during the game. Not for aborted or
   very short games. With Gemini rewording on, the lines that name Stockfish's moves stay as
   written (the board follows those words); the others are reworded.
+- **Every review saved as PGN** (`server/explain/review-pgn.ts`): when a review ends, the game is
+  added to `data/reviews.pgn`, one file for all games. What she said is in it as comments after
+  the move each line was about (her intro before move 1, her last word after the final move);
+  the mistakes she went through are marked `?` / `??` with Stockfish's better move as a
+  variation. Headers: players, ratings, result, date, Lichess link, clock and opening. A review
+  cut short is saved with what she said so far; a game with no review isn't saved. Opens in
+  any chess app (Lichess Study → Import PGN, ChessBase, SCID…).
 - **Why a move was bad, in human terms (after the game only):** when a mistake didn't lose
   material, the review and the after-game `!eval` give a chess reason when one clearly shows:
   a weakened king, doubled or isolated pawns, a passed pawn given away, a rook battery or an

@@ -6,6 +6,7 @@ import type { UciScore } from "../engine/uci";
 import { defaultExplain } from "../stream-settings";
 import { Explainer, terminalAnalysis, type ExplainerDeps, type SpeakRequest } from "./explainer";
 import type { Analysis, AnalysisEngine } from "./stockfish";
+import type { ReviewedGame } from "./review-pgn";
 
 // A fake Stockfish throughout: nothing here starts an engine.
 
@@ -251,11 +252,13 @@ async function reviewSetup() {
   const clock = { now: 0, quiet: false, talking: false };
   const lines: SpeakRequest[] = [];
   const boards: (ReviewView | null)[] = [];
+  const saved: ReviewedGame[] = [];
   const s = setup(blunderEngine(), {
     extra: {
       now: () => clock.now,
       talking: () => clock.talking,
       showReview: (v) => boards.push(v),
+      saveReview: (g) => saved.push(g),
       speak: (req) => {
         if (!clock.quiet) return false;
         lines.push(req);
@@ -272,7 +275,7 @@ async function reviewSetup() {
     clock.now += ms;
     await settle(s.explainer);
   };
-  return { ...s, clock, lines, boards, wait };
+  return { ...s, clock, lines, boards, saved, wait };
 }
 
 test("after the game she goes through it on the board from the start, stopping at each important moment", async () => {
@@ -419,4 +422,44 @@ test("no review when it's switched off, for an aborted or very short game, or a 
   now += 10_000;
   await settle(late.explainer);
   assert.deepEqual(late.said, []);
+});
+
+test("a finished review goes to the PGN file: every line she said, after the move it was about", async () => {
+  const { clock, lines, saved, wait, explainer } = await reviewSetup();
+  clock.quiet = true;
+  await wait(3_000);
+  for (let i = 0; i < 40 && explainer.reviewing(); i++) await wait(50_000);
+  assert.equal(explainer.reviewing(), false);
+  assert.equal(saved.length, 1, "once, when it's over");
+  const g = saved[0]!;
+  assert.deepEqual(
+    g.comments.map((c) => c.ply),
+    [0, 13, 13, 15],
+    "intro before the game, both lines on 7.Ba6, the last word after the last move",
+  );
+  assert.deepEqual(g.comments.map((c) => c.text), lines.map((l) => l.text));
+  assert.deepEqual(g.marks, [{ ply: 13, verdict: "blunder", better: "Nbd2" }]);
+  assert.equal(g.status, "resign");
+  assert.equal(g.winner, "black");
+  assert.deepEqual(g.san, [...ITALIAN, "Ba6", "bxa6", "Bg5"]);
+  await wait(60_000);
+  assert.equal(saved.length, 1);
+});
+
+test("a review cut short is saved with what she said so far; one never started isn't", async () => {
+  const cut = await reviewSetup();
+  cut.clock.quiet = true;
+  await cut.wait(10_000);
+  cut.game.id = "g2";
+  cut.game.status = "started";
+  cut.game.winner = undefined;
+  await cut.play(["e4"]);
+  assert.equal(cut.saved.length, 1);
+  assert.deepEqual(cut.saved[0]!.comments.map((c) => c.ply), [0]);
+
+  const never = await reviewSetup();
+  await never.wait(121_000);
+  never.clock.quiet = true;
+  await never.wait(1_000);
+  assert.equal(never.saved.length, 0);
 });

@@ -261,6 +261,8 @@ export interface ReviewInput {
 /** One step of the review: what the board plays, and what she says meanwhile (nothing: the board just moves). */
 export interface ReviewStep {
   spoken?: Spoken;
+  /** The move her line is about (1 = the first move; 0 = the game as a whole, before it): for the PGN (review-pgn.ts). */
+  ply?: number;
   board: { title: string; frames: ReviewFrame[]; gapMs: number };
 }
 
@@ -341,6 +343,7 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
     return [
       {
         spoken: plain(`${opener} No real mistakes from either of us. Clean game!`, [`The game just ended: you ${result}.`, "Neither you nor your opponent made a real mistake."]),
+        ply: 0,
         board: { title: "Review · clean game", frames: [at(last)], gapMs: 0 },
       },
     ];
@@ -352,6 +355,7 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
         `${opener} I found ${COUNT_WORDS[n] ?? "lots of"} ${n === 1 ? "moment" : "moments"} worth a look. Let's go from the start.`,
         [`The game just ended: you ${result}.`, `You'll go through ${COUNT_WORDS[n] ?? "many"} important ${n === 1 ? "moment" : "moments"} of it, from the start.`],
       ),
+      ply: 0,
       board: { title: "Review", frames: [at(0)], gapMs: 0 },
     },
   ];
@@ -397,6 +401,7 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
         lineSan.flatMap(squaresIn),
         [moveNo(fenBefore)],
       ),
+      ply: s.ply,
       board: { title, frames, gapMs: BACK_GAP },
     });
 
@@ -429,10 +434,11 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
     ];
     steps.push({
       spoken: plain(text, facts, [s.san, ...(s.better ? [s.better.san] : [])], [...squaresIn(s.san), ...squaresIn(s.better?.san ?? ""), ...marks]),
+      ply: s.ply,
       board: { title, frames: [{ ...at(base), arrows, marks }], gapMs: 0 },
     });
   });
   walkTo(pos, last, "Review · to the end");
-  steps.push({ spoken: plain(REVIEW_CLOSERS[i.result], ["That was the last moment of the review."]), board: { title: "Review", frames: [at(last)], gapMs: 0 } });
+  steps.push({ spoken: plain(REVIEW_CLOSERS[i.result], ["That was the last moment of the review."]), ply: last, board: { title: "Review", frames: [at(last)], gapMs: 0 } });
   return steps;
 }
