@@ -1,0 +1,58 @@
+{
+    "angry":  [
+                  "base",
+                  "eyes_closed",
+                  "mouth_round",
+                  "mouth_small",
+                  "mouth_wide"
+              ],
+    "happy":  [
+                  "base",
+                  "eyes_closed",
+                  "mouth_round",
+                  "mouth_small",
+                  "mouth_wide"
+              ],
+    "neutral":  [
+                    "base",
+                    "eyes_closed",
+                    "mouth_round",
+                    "mouth_small",
+                    "mouth_wide"
+                ],
+    "sad":  [
+                "base",
+                "eyes_closed",
+                "mouth_round",
+                "mouth_small",
+                "mouth_wide"
+            ],
+    "scared":  [
+                   "base",
+                   "eyes_closed",
+                   "mouth_round",
+                   "mouth_small",
+                   "mouth_wide"
+               ],
+    "shocked":  [
+                    "base",
+                    "eyes_closed",
+                    "mouth_round",
+                    "mouth_small",
+                    "mouth_wide"
+                ],
+    "smug":  [
+                 "base",
+                 "eyes_closed",
+                 "mouth_round",
+                 "mouth_small",
+                 "mouth_wide"
+             ],
+    "thinking":  [
+                     "base",
+                     "eyes_closed",
+                     "mouth_round",
+                     "mouth_small",
+                     "mouth_wide"
+                 ]
+}

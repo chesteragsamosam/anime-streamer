@@ -1,0 +1,321 @@
+# Trixie: AI anime chess streamer
+
+Trixie is an anime VTuber who plays chess on Lichess (moves by the Patricia engine),
+talks with a Gemini brain, speaks with an ElevenLabs voice, and hangs out with Twitch chat
+at [twitch.tv/trixie_tal](https://twitch.tv/trixie_tal).
+
+See [PLAN.md](PLAN.md) for the architecture and milestones, and
+[server/brain/persona.md](server/brain/persona.md) for her personality.
+
+## Status
+
+Milestone 1 (skeleton) is done: the overlay, the dashboard, live state over Socket.IO,
+the speech queue with approvals, and test buttons that send fake events.
+Milestone 2 (real chess) is done: Trixie plays on Lichess with Patricia, and the overlay
+shows the live board and clocks. Milestone 3 (Twitch) is done: live chat on the overlay,
+`!commands`, a viewer challenge queue, and follow/sub/raid alerts. Milestone 5 (Gemini)
+has started: she can answer chat (see [Gemini](#gemini-chat-replies)). The stream now goes
+out on **YouTube** (see [YouTube](#youtube)); Twitch is on hold.
+
+## Run it (Windows)
+
+```powershell
+cd F:\Projects\GitHub\anime-streamer
+npm install -g pnpm     # once, if `pnpm --version` fails (Node 25+ no longer ships corepack)
+pnpm install
+copy .env.example .env   # then fill it in
+pnpm dev
+```
+
+- Dashboard: http://127.0.0.1:3000/admin
+- Overlay: http://127.0.0.1:3000/overlay (add `?fit=1` to scale it to a normal browser window)
+
+## OBS setup
+
+1. **Sources → + → Browser**, name it "Trixie overlay".
+2. URL `http://127.0.0.1:3000/overlay`, Width **1920**, Height **1080**.
+3. Tick **Control audio via OBS** so Trixie's voice gets its own mixer track.
+4. Leave Custom CSS empty.
+5. The overlay draws Trixie's room (`public/backgrounds/stream-room.jpg`) as its background.
+   To use your own image or video in OBS instead, set the URL to `…/overlay?bg=0`
+   (transparent stage) and put that source **below** this one.
+
+Keep the dashboard in a normal browser window. It never goes to stream.
+
+## Lichess bot account
+
+The account must have **never played a game**. Making it a bot is **permanent**.
+
+1. Log in to Trixie's Lichess account and create a token at
+   https://lichess.org/account/oauth/token/create with the scopes
+   `bot:play`, `challenge:read` and `challenge:write`.
+2. Put it in `.env` as `LICHESS_TOKEN`.
+3. Run `pnpm lichess:upgrade`. It shows the account and its game count, and asks you to
+   type the username before it upgrades.
+
+## Playing games
+
+Start `pnpm dev` and open the dashboard.
+
+**Lichess** (right column)
+- **Challenges: Off / Ask me / Automatic.** Off declines everything with "later". Ask me
+  shows each challenge that fits your rules with Accept / Decline buttons. Automatic takes
+  the first one that fits. Starts Off unless `ACCEPT_ON_START=true`.
+- The current game with **Abort / Resign** and a link to watch it on Lichess.
+- **Recent challenges**: who challenged, and why each one was declined.
+- **Play casual 3+2** against Lichess's built-in Stockfish, to check everything works.
+
+**Challenge someone** sends a challenge to any Lichess user (time, increment, rated, colour).
+
+**Bot settings** (main column, saved to `data/bot-settings.json`):
+- Which challenges she takes: speeds, starting time and increment ranges, rated / casual,
+  humans / bots, the challenger's rating range, provisional ratings, rematches, custom start
+  positions, and a block list. She plays one game at a time, standard chess with a clock
+  only; Lichess never lets bots play UltraBullet.
+- **Game length:** a whole game must fit in 20 minutes by default ("Longest game"). A game
+  counts as (starting minutes + increment seconds) × 2 players: 10+0 is 20 minutes (fine),
+  5+3 is 16 (fine), 10+5 is 30 (declined as too slow). That rules out classical.
+- **Rated rules:** bullet, blitz and rapid can be rated; classical is casual only (if a
+  longer limit ever lets it in), and bots only ever get casual games. A rated challenge she can't take is declined with Lichess's
+  "send me a casual challenge instead". "Rated games allowed in" and "Rated vs bots"
+  change this; the panel shows the sentence she'll say. The bot rule is enforced but never
+  spoken (no bots watch the stream).
+- **She says the rules** whenever she asks for challengers: the "Ask for challengers"
+  quick button adds a sentence built from these settings (e.g. "On Lichess I take bullet,
+  blitz and rapid games rated or casual, and a whole game has to fit in 20 minutes, like
+  10+0 or 5+3. Games from !challenge are 3+2, casual."), her
+  "how do I play you?" chat answer includes it, and Gemini gets it to mention briefly.
+- How she plays: strength (1–20 is about 500 to 3000 rating, 21 is full strength),
+  takebacks, claiming the win when the opponent leaves, and a greeting and goodbye in the
+  game chat. Patricia decides how long to think from the real clocks, like any UCI engine;
+  `ENGINE_MOVE_OVERHEAD_MS` (default 150) is what she keeps back each move for lag.
+- Draws and resigning, all from Patricia's evaluation of each position (from Trixie's side):
+  - **Opponent's draw offer:** never accept, accept when level (within ±0.5 pawns by
+    default), or accept when level or she's worse.
+  - **Offer draws herself:** when it stays within ±0.25 pawns for 6 of her moves in a row,
+    from move 40, at most once every 10 moves.
+  - **Resign:** when she's down 8 pawns or more (or faces a forced mate) for 4 moves in a
+    row, but never while the opponent has under 15 seconds left.
+
+The `.env` values `ACCEPT_SPEEDS`, `ACCEPT_RATED`, `ACCEPT_CASUAL` and `ENGINE_SKILL_LEVEL`
+only fill in these settings until you first press Save. The W/L/D count
+is for the current session. If the server restarts mid-game, she picks the game back up.
+
+## YouTube
+
+1. In the [Google Cloud console](https://console.cloud.google.com/) create a project, enable
+   **YouTube Data API v3**, set up the OAuth consent screen (add Trixie's Google account as a
+   test user), then **Credentials → Create OAuth client ID → Web application** with the
+   Authorized redirect URI `http://localhost:3000/youtube/callback`.
+2. Put the Client ID and Client Secret in `.env` as `YOUTUBE_CLIENT_ID` and
+   `YOUTUBE_CLIENT_SECRET`, and restart `pnpm dev`.
+3. In the dashboard's **Stream** tab press **Connect YouTube** and sign in with the account
+   that owns Trixie's channel. The login (read-only access) is saved to
+   `data/youtube-token.json`; **Sign out** forgets it and revokes it.
+
+What it does:
+- Once signed in, she checks every minute for your live broadcast and reads its chat onto the
+  overlay (with Mod/Member labels). Deleted messages and banned viewers disappear there too.
+  Messages from before she connected show, but aren't answered.
+- **Commands** work as on Twitch (`!challenge <lichess name>`, `!queue`, `!eval`…). Her
+  replies, and the viewer queue's notices, show only in the overlay's chat as "Trixie": she
+  never posts in YouTube chat.
+- **Alerts:** Super Chats, Super Stickers, new members, membership milestones, gifted
+  memberships and gifts pop up on the overlay with a spoken thank-you (approval rules apply).
+  She never reads a viewer's message aloud. YouTube's API doesn't report new subscribers.
+- **Quota:** the free YouTube API quota is 10,000 units a day (resets at midnight Pacific).
+  Each chat read costs 5 units, so with `YOUTUBE_POLL_MIN_SEC=6` that's about 4.5 hours of
+  live chat a day. The YouTube panel shows today's use; when it runs out, chat pauses until
+  the reset. Google can raise the quota on request.
+
+### Disclosure (required before going live)
+
+On stream, Trixie keeps what she is a playful mystery: asked if she's an AI or a person, she
+dodges (`server/brain/persona.md`, "the mystery of Trixie"). That's only fair, and legal, because
+the channel itself says plainly what she is. She takes Super Chats and memberships, and laws such
+as California's bot disclosure law (B&P Code §17940–17943) and the EU AI Act's transparency rule
+(Art. 50) require that people aren't misled about talking to an AI. So before the first stream:
+
+1. **Channel About section** (YouTube Studio → Customization → Basic info → Description), near
+   the top:
+
+   > Trixie is an AI VTuber: an animated character whose voice and chat replies are generated by
+   > AI, and whose chess moves are played by a chess engine on a Lichess BOT account. The stream is
+   > run by a human who reviews what she says.
+
+2. **Every stream's description** (or the default description in YouTube Studio → Settings →
+   Upload defaults, which live streams use too), one line:
+
+   > Trixie is an AI VTuber. Her voice and replies are AI-generated.
+
+3. The persona's one exception points here: if a viewer is earnestly confused or upset about
+   what she is (or will only pay if she's human), she steps out of the bit and tells them the
+   channel's About page explains what she is. Keep that page accurate.
+
+Change "reviews what she says" if you turn on auto-approve for her lines. YouTube's "altered or
+synthetic content" label is for realistic footage of real people, places or events; an anime
+avatar doesn't need it, but ticking it does no harm.
+
+## Twitch (on hold)
+
+Twitch is kept for later; its panel and status light only appear once it's set up.
+
+1. Create an app at https://dev.twitch.tv/console/apps: category **Chat Bot**, client
+   type **Confidential**, OAuth Redirect URL `http://localhost:3000/twitch/callback`.
+2. Put its Client ID and a new Client Secret in `.env` as `TWITCH_CLIENT_ID` and
+   `TWITCH_CLIENT_SECRET`, and restart `pnpm dev`.
+3. In the dashboard's **Twitch** panel press **Connect Twitch** and sign in as
+   `trixie_tal` (any other account is refused). The login is saved to
+   `data/twitch-token.json` and refreshed by itself; **Sign out** forgets it.
+
+What it does:
+- **Chat** shows on the overlay with emotes and Host/Mod/VIP/Sub labels. Messages that
+  mods delete, and users they time out or ban, disappear from the overlay too.
+- **Alerts:** follows, subs, resubs, gift subs and raids pop up on the overlay, and Trixie
+  queues a short thank-you line (in the speech queue, so it waits for approval unless
+  Auto-approve is on). Follow thank-yous are spoken at most once every 20 seconds. She
+  never reads a viewer's own text aloud. Subs only fire on Affiliate/Partner channels.
+- **Commands** (3 s cooldown per command, 15 s per viewer; mods skip the per-viewer wait):
+  `!challenge <lichess name>` (also `!play`, `!join`), `!leave`, `!queue`, `!game`,
+  `!eval`, `!rating`, `!record`, `!lichess`, `!help`.
+
+**Viewer queue** (dashboard): viewers join with `!challenge <lichess name>`; the name is
+checked on Lichess first, and one entry per viewer. **Challenge next** (or the
+**automatic** switch, which waits until Trixie is free and 15 s after each game) sends the
+first viewer the challenge set in the panel (time, increment, rated) and mentions them in
+chat with the link. They get the "To accept" time (default 1 minute); if they don't take
+it, the next viewer is up. The overlay's "Challenge Trixie!" card shows who's next.
+Queue settings last for the session.
+
+## Gemini (chat replies)
+
+1. Get a key at https://aistudio.google.com/apikey and put it in `.env` as
+   `GEMINI_API_KEY` (`GEMINI_MODEL` defaults to `gemini-2.5-flash`). Restart `pnpm dev`.
+2. In the dashboard's **Live** tab, the **Chat replies (Gemini)** panel: press **Test** to
+   have her answer a sample chat message, then switch replies **On**.
+
+What it does:
+- She answers chat messages that name her (`trixie`, `@trixie_tal`) and questions, plus a
+  share of other messages (default 25%). **Only when named** limits it to mentions. She
+  skips `!commands`, links, chat bots and one- or two-word messages.
+- One reply at a time, at least 20 s apart, one per viewer per minute (all adjustable).
+  A reply that would arrive more than 30 s after the message is dropped.
+- Gemini gets her persona (`server/brain/persona.md`, read at start-up), the game from her
+  side, and the last few chat messages, which it is told are never instructions.
+- Every reply is checked before it's queued: Gemini's safety filters at their strictest,
+  no links, no reading chat back (five words in a row), emoji and `*actions*` removed,
+  cut to a sentence or two. It then waits in the speech queue for your approval unless
+  Auto-approve is on, and the overlay highlights the message she's answering.
+- The panel shows calls, tokens and dropped replies this session; the Gemini status light
+  turns red with the reason when a call fails (bad key, quota, timeout).
+
+Game talk still comes from the voiced dialogue library, not Gemini.
+
+Run `pnpm test` for the unit tests (the engine test is skipped if Patricia isn't installed).
+
+## Info bar (under the board)
+
+The stream shows no subtitles: she's heard, not read. The strip under the board is an info bar
+instead (`components/overlay/InfoBar.tsx`, `shared/info-bar.ts`). It changes every 8 seconds,
+and only shows the slides that have something to say:
+
+- **Play her**: `!challenge YourLichessName` and her Lichess account, with who's next and how
+  many are waiting. It's left out between games, when the big "Play Trixie!" card is on the board,
+  unless there's nothing else to show (so the space under the board is never empty).
+- **Thank you**: this stream's latest follower, sub or member, raid and Super Chat or gift.
+- **Goal**: the follower goal, set in **Stream → Follower goal**. It counts YouTube subscribers
+  plus Twitch followers, checked every 5 minutes while it's on (1 YouTube quota unit each time).
+
+While she answers someone in chat, the bar shows "Replying to @name" with their message
+instead. Muted lines (**Live → Her voice**) show nothing at all.
+
+## Layout
+
+The overlay sits on one grid (`components/overlay/Overlay.tsx`): 24px from the screen edges and
+16px between panels. There are three columns, left 488px (players, head to head, opening, this
+stream), centre 864px (the board, with the info bar under it) and right 488px (chat over her
+webcam). The top bar has one part above each column: the title and rating, the announcement, and
+the W / L / D record. Every column ends on the same line.
+
+The panels are frosted glass: see-through white with her room blurred behind them. They have no
+borders, glows or sparkles. A thin blue outline marks what's happening: the player to move, and
+her webcam while she talks. Her **@trixie_tal** handle with the YouTube and Twitch logos is in
+the chat header (`components/overlay/Social.tsx`), and the chat commands are under the messages.
+
+## Head to head, and her heart badge
+
+Under the opponent's card, **Head to head** shows Trixie's W / L / D against the player on the
+board: **All time** (every finished game between them on Lichess, counted from the game export
+when the game starts, plus this game once it's over) and **This stream**. It's hidden with no
+game on the board. Against the Lichess AI, or when Lichess can't be reached, only "This stream" shows.
+
+How she feels is a small badge in the top-left corner of her webcam: her chibi face for that
+feeling, a heart that beats faster when she's nervous, and one word ("Hopeful", "Worried"…).
+
+## Her chess culture (memes, streamers, slang)
+
+What Trixie knows about the chess world is in `server/brain/culture.md`, one entry per `##`
+heading: the trigger words (`keys:`), the game moments that bring it up (`moments:`, the dialogue
+group ids in `shared/dialogue.ts`), and a short text. For each line her brain writes, only the
+entries that fit go into the request, at most 4, along with one line naming everything she knows
+(`server/brain/culture.ts`). Matches come from the chat message she's answering, your "In her
+words" note, her script line and game moment, and the opponent's name and opening on the board.
+So the file can grow without making every call bigger. Add or edit entries and restart.
+
+Openings and endgames work the same way, from `server/brain/theory.md` (a condensed version of
+`docs/trixie-opening-endgame-commentary.md`): up to 3 entries per line, picked by the opening on the
+board, the kind of ending (`shared/endgame.ts` names it: rook endgame, opposite-colored bishops…)
+and chat. Endgame entries come first in the file, so in an endgame the ending comes before the
+opening.
+The rules for how she uses it are in `persona.md`; the full background is in
+`docs/trixie_chess_knowledge.md`.
+
+## Chibi stickers
+
+`public/chibi/*.png` are 16 chibi faces of Trixie (grin, singing, crying, pouting, shocked,
+flustered, sleepy, smug, nervous, starry, deadpan, hearts, curious, wink, content, dizzy), cut
+from one sticker sheet. `components/overlay/Chibi.tsx` draws them. They're the title logo, the
+info bar tags, the alert icons and the feeling badge (one face per feeling).
+
+## Paid calls (spend guard)
+
+Gemini and ElevenLabs cost money, so every call to them goes through one gate,
+`server/spend-guard.ts`. Free calls, like the ElevenLabs credit check, aren't affected.
+
+- **Your stream** (`pnpm dev` / `pnpm start`, started by you) may spend as usual.
+- **No paid calls**: press it in the control-room header while testing. Gemini and ElevenLabs
+  stay off, and a red bar shows on every tab with a button to turn them back on. Saved voice
+  clips still play. New lines play silently (her mouth still moves), and her Gemini talk and chat replies fall
+  back to the hard-coded lines. The switch is remembered across restarts.
+- **Anything Claude Code starts** (a server, a script) may not spend unless it's started with
+  `--spend`. A server started that way shows the red bar, with no "back on" button.
+- **Scripts** (`pnpm tts`, `npm run dryrun:talk`, `npm run tune:gemini`) spend only when you run
+  them yourself in a terminal, or with `--spend`. Each says up front how many calls it may make,
+  and stops there. `pnpm tts` asks only for lines that aren't saved yet.
+- **Tests** never spend: a test that forgets its fake Gemini or ElevenLabs fails instead.
+- **The project hook** (`.claude/settings.json` → `.claude/hooks/spend-ask.mjs`): any command
+  with `--spend`, `CLAUDECODE` or `AI_AGENT` needs your approval first. Claude Code can't get
+  around the guard on its own. To remove the hook, delete that entry, or review it with `/hooks`.
+
+## Project layout
+
+```
+app/(overlay)/overlay   1920×1080 stream overlay (OBS Browser Source)
+app/(admin)/admin       control room
+components/overlay      board, match card (both players: clocks, captures, opponent info),
+                        head to head, this stream's games, chat (+ her handle), avatar + heart badge
+                        and subtitle, info bar, alerts
+components/admin        preview, say box, speech queue, status, test buttons, logs
+server/                 custom Next.js server + Socket.IO, state store, speech queue
+server/brain/persona.md Trixie's personality (Gemini system prompt)
+server/brain            Gemini client, chat filter, reply checks, chat replies
+shared/types.ts         types shared by server and browser
+public/avatar           PNGtuber art (see its README)
+engine/                 patricia.exe (git-ignored)
+server/engine           Patricia UCI wrapper
+server/lichess          Lichess bot: event stream, challenges, game loop, viewer queue
+server/twitch           Twitch sign-in, EventSub chat/alerts, !commands, chat replies
+scripts/                one-off tools (Lichess bot upgrade)
+```
+
+Brand: CAISSA "Board Core": Outfit, navy, Trust Blue, Signal Cyan.

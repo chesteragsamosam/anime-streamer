@@ -1,0 +1,8 @@
+allowBuilds:
+  esbuild: true
+permissions:
+  dotenv:
+    skills: [dotenv]
+skills:
+  dirs:
+    - .claude/skills

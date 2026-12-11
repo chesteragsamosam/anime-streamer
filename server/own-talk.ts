@@ -1,0 +1,110 @@
+import { dialogueFace, dialogueScript, type DialogueLine } from "../shared/dialogue";
+import { fillerKind } from "../shared/game-talk";
+import type { TalkWriter } from "../shared/types";
+import type { OwnSource } from "./brain/talk";
+import { speechQueue } from "./speech-queue";
+import { store } from "./store";
+
+export interface OwnTalkDeps {
+  mode(): TalkWriter;
+  /** Says a library line as it is. */
+  scripted(line: DialogueLine, source: OwnSource): void;
+  /** She's talking (a line playing, being voiced or ready to play) or a chat reply is being written. */
+  talking(): boolean;
+  /** Lines at least this important (a blunder, the game's end) wait for her to finish instead of being dropped. */
+  urgentPriority(): number;
+  now?(): number;
+}
+
+/** How long a big moment waits for her to finish talking: the game's result keeps longest. */
+export const holdMs = (line: DialogueLine) => (line.group.startsWith("end_") ? 120_000 : 20_000);
+
+/**
+ * Everything she says on her own (game comments, thinking out loud, how she feels, end-of-game
+ * lines, breaking the silence) comes through here. The rules that pick a library line stay the
+ * same; the "her own talk" mode decides what happens to it: nothing (off), the line as written
+ * (scripted), or a fresh line Gemini writes for the same moment (brain).
+ */
+export class OwnTalk {
+  private writer: { write(line: DialogueLine, source: OwnSource): boolean; readonly writing: boolean } | null = null;
+  /** The big moment that came while she was talking: said when she's done (`tick`). */
+  private held: { line: DialogueLine; source: OwnSource; at: number } | null = null;
+
+  constructor(private readonly deps: OwnTalkDeps) {}
+
+  /** Gemini, for brain mode (server/brain/talk.ts). */
+  useBrain(writer: { write(line: DialogueLine, source: OwnSource): boolean; readonly writing: boolean } | null) {
+    this.writer = writer;
+  }
+
+  /** Gemini is writing one of her lines right now. */
+  writing(): boolean {
+    return this.writer?.writing ?? false;
+  }
+
+  mode(): TalkWriter {
+    return this.deps.mode();
+  }
+
+  /** The library line as it is, whatever the mode: when Gemini can't write one (brain/talk.ts). */
+  scripted(line: DialogueLine, source: OwnSource) {
+    this.deps.scripted(line, source);
+  }
+
+  private now() {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  /** She's talking, or a line (hers or a chat reply) is being written: nothing new starts. */
+  busy(): boolean {
+    return this.deps.talking() || this.writing();
+  }
+
+  /**
+   * True when something will be said (now, once Gemini has written it, or once she's done talking).
+   * Never a new line while she's still talking: a small moment is let go, a big one (a blunder,
+   * the game's end) waits for her to finish, the most important one only.
+   */
+  say(line: DialogueLine, source: OwnSource): boolean {
+    if (this.deps.mode() === "off") return false;
+    if (!this.busy()) return this.sayNow(line, source);
+    if (line.priority < this.deps.urgentPriority()) return false;
+    if (this.held && this.held.line.priority > line.priority && this.now() - this.held.at <= holdMs(this.held.line)) return false;
+    this.held = { line, source, at: this.now() };
+    return true;
+  }
+
+  /** Every second (server/index.ts): the big moment that waited is said once she's done, while it's still news. */
+  tick(): void {
+    const held = this.held;
+    if (!held) return;
+    if (this.deps.mode() === "off" || this.now() - held.at > holdMs(held.line)) {
+      this.held = null;
+      return;
+    }
+    if (this.busy()) return;
+    this.held = null;
+    this.sayNow(held.line, held.source);
+  }
+
+  private sayNow(line: DialogueLine, source: OwnSource): boolean {
+    switch (this.deps.mode()) {
+      case "off":
+        return false;
+      case "scripted":
+        this.deps.scripted(line, source);
+        return true;
+      case "brain":
+        return this.writer?.write(line, source) ?? false;
+    }
+  }
+}
+
+export const ownTalk = new OwnTalk({
+  mode: () => store.state.brain.settings.ownTalk,
+  // A chat reply being written counts too (brain.ts sets "thinking" while it writes).
+  talking: () => speechQueue.isTalking() || store.state.brain.thinking,
+  urgentPriority: () => store.state.gameTalk?.urgentPriority ?? 75,
+  scripted: (line, source) =>
+    speechQueue.enqueue({ text: dialogueScript(line), emotion: dialogueFace(line), source, lineId: line.id, filler: fillerKind(line.id, source) }),
+});

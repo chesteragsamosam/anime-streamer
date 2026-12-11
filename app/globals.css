@@ -1,0 +1,255 @@
+@import "tailwindcss";
+
+/*
+  CAISSA "Board Core" brand tokens (source: chesteragsamosam/caissa).
+  Trust Blue   #1662F0  actions, eyebrows, active states
+  Signal Cyan  #12B8E8  signal accents only (never fills)
+  Sky          #9BE6FF  accents on navy
+  Navy Ink     #0B1F44  text and dark surfaces
+  Cloud        #EEF4FF  tinted surfaces, pills
+*/
+@theme {
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-paper: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-cloud: #EEF4FF;
+  --color-ink: #0B1F44;
+  --color-mute: #4A5A78;
+  --color-dim: #5E6E8E;
+  --color-line: #E3ECFB;
+  --color-line-strong: #C3D3EE;
+  --color-accent: #1662F0;
+  --color-accent-deep: #0A4FD1;
+  --color-accent-ink: #FFFFFF;
+  --color-cyan: #12B8E8;
+  --color-sky: #9BE6FF;
+  --color-navy: #0B1F44;
+  --color-navy-2: #112A55;
+  --color-navy-3: #17336A;
+  --color-navy-line: #1D3B6E;
+  --color-haze: #B9CCEC;
+  --color-haze-dim: #8FA6CC;
+  --color-danger: #B3261E;
+
+  /* Overlay palette: Trixie's character colours (stream only; the admin keeps CAISSA).
+     hair = her main hair colour, tip = the blue tips of her hair, jacket = her jacket.
+     #6CB4EE is too light for text on white (2.1:1): use it for fills, edges and
+     glows, with jacket text on top (6.9:1). For blue text use tip-deep (4.9:1). */
+  --color-hair: #F8F9FA;
+  --color-tip: #6CB4EE;
+  --color-tip-bright: #3D97E0;
+  --color-tip-deep: #1F6FB8;
+  --color-tip-soft: #CFE6FA;
+  --color-tip-wash: #EAF4FD;
+  --color-jacket: #23252A;
+  --color-jacket-2: #34373E;
+  --color-jacket-mute: #5A606B;
+  --color-alarm: #D93A40;
+
+  --radius-bubble: 1.125rem;
+  --radius-panel: 1.25rem;
+  --shadow-float: 0 10px 28px rgb(11 31 68 / 30%);
+
+  --ease-brand: cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@theme inline {
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-pop: var(--font-fredoka), var(--font-outfit), ui-rounded, system-ui, sans-serif;
+}
+
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--color-sky);
+    color: var(--color-ink);
+  }
+
+  button {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* ── Admin (light) ─────────────────────────────── */
+  .eyebrow {
+    @apply text-xs font-bold uppercase text-accent;
+    letter-spacing: 0.2em;
+  }
+  .col-head {
+    @apply text-xs font-bold uppercase text-dim;
+    letter-spacing: 0.17em;
+  }
+  .card {
+    @apply rounded-[1.0625rem] border border-line bg-surface p-5;
+  }
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  /* Use together with .btn, e.g. class="btn btn-primary". */
+  .btn-primary {
+    @apply bg-accent text-accent-ink hover:bg-accent-deep;
+  }
+  .btn-ink {
+    @apply bg-navy text-white hover:bg-navy-3;
+  }
+  .btn-quiet {
+    @apply bg-cloud text-ink hover:bg-line;
+  }
+  .btn-sm {
+    @apply min-h-9 px-4 text-sm;
+  }
+  .pill {
+    @apply inline-flex h-7 items-center gap-1.5 rounded-full bg-cloud px-3 text-[0.78125rem] font-semibold text-ink;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line-strong bg-white px-4 py-3 text-ink outline-none transition-shadow placeholder:text-dim focus:border-accent focus:ring-4 focus:ring-accent/15;
+  }
+
+  /* ── Overlay (Trixie's colours: light, stream-safe) ─────────
+     A panel is frosted glass: see-through white with the room blurred behind it,
+     no border, no glow. Tint its accents with .tone-tip (blue, Trixie) or
+     .tone-jacket (black, her opponent); .panel-live adds a thin blue outline for
+     "it's happening here" (her webcam while she talks).
+     --accent colours fills; --accent-text is the text-safe version. */
+  .panel {
+    --edge-a: #A9D6F8;
+    --edge-b: var(--color-tip);
+    --edge-c: var(--color-tip-bright);
+    --glow: transparent;
+    --accent: var(--color-tip);
+    --accent-text: var(--color-tip-deep);
+    @apply rounded-panel text-jacket;
+    background: rgb(255 255 255 / 64%);
+    backdrop-filter: blur(18px) saturate(1.3);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 55%),
+      0 8px 24px rgb(35 37 42 / 10%);
+  }
+  /* Drawn on top, so it shows even over a full-bleed picture (her webcam). */
+  .panel-live {
+    position: relative;
+  }
+  .panel-live::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px var(--color-tip);
+    pointer-events: none;
+  }
+  .tone-tip { --edge-a: #A9D6F8; --edge-b: var(--color-tip); --edge-c: var(--color-tip-bright); --glow: rgb(108 180 238 / 45%); --accent: var(--color-tip); --accent-text: var(--color-tip-deep); }
+  .tone-jacket { --edge-a: var(--color-jacket-mute); --edge-b: var(--color-jacket); --edge-c: var(--color-tip); --glow: rgb(35 37 42 / 22%); --accent: var(--color-jacket); --accent-text: var(--color-jacket); }
+
+  .panel-eyebrow {
+    @apply flex items-center gap-2 font-pop text-[15px] font-semibold uppercase;
+    letter-spacing: 0.16em;
+    color: var(--accent-text, var(--color-tip-deep));
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[14px] font-bold text-tip-deep;
+    background: var(--color-tip-wash);
+    box-shadow: inset 0 0 0 1.5px var(--color-tip-soft);
+  }
+  .chip-ink {
+    @apply text-hair;
+    background: var(--color-jacket);
+    box-shadow: none;
+  }
+  .chip-tip {
+    @apply text-jacket;
+    background: var(--color-tip);
+    box-shadow: none;
+  }
+  .text-pop {
+    background: linear-gradient(90deg, var(--color-tip-deep), var(--color-tip-bright) 45%, var(--color-tip));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  /* Stage background: Trixie's streaming room (default; ?bg=0 makes the stage transparent).
+     The 16:9 art fills 1920×1080 exactly; the colour behind it shows only while it loads. */
+  .stage-bg {
+    background: url("/backgrounds/stream-room.jpg") center / cover no-repeat, var(--color-hair);
+  }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-16px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.005); }
+}
+/* A caption word as she says it (components/overlay/Caption.tsx). */
+@keyframes word-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes signal {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@keyframes low-time {
+  0%, 100% { filter: brightness(1); transform: scale(1); }
+  50% { filter: brightness(1.25); transform: scale(1.04); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.7) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(45deg); }
+}
+/* The info bar's timer line: fills while a slide is up (components/overlay/InfoBar.tsx). */
+@keyframes info-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* ── Chess board (one SVG: components/overlay/SvgBoard.tsx) ─────
+   Lichess's cburnett pieces in Trixie's colours: hair-white and tip-blue squares,
+   a deeper blue last move, no frame (minimal, like the panels). */
+.trixie-board {
+  /* Always fully solid, and the alerts and the "Challenge Trixie" card always sit on top. */
+  isolation: isolate;
+  background: var(--color-hair);
+  box-shadow: 0 8px 24px rgb(35 37 42 / 10%);
+}
+/* A captured piece (or the pawn that promoted) fades out under the piece that took its square. */
+.trixie-board .piece-gone {
+  animation: piece-gone 250ms ease forwards;
+}
+@keyframes piece-gone {
+  to { opacity: 0; }
+}
+@keyframes heartbeat {
+  0%, 60%, 100% { transform: scale(1); }
+  15% { transform: scale(1.2); }
+  30% { transform: scale(1); }
+  45% { transform: scale(1.12); }
+}
+@keyframes ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--ticker)); }
+}
