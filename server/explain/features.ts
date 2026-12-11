@@ -119,11 +119,14 @@ export function tacticOf(step: Step): Tactic | undefined {
 export interface LossFacts {
   /** Who made the bad move. */
   loser: Side;
-  /** Points of material the loser is down at the end of the line, against before the bad move (≥ 1). */
+  /**
+   * Points of material the loser stays down, against before the bad move, from the victim's capture
+   * to the end of the line (≥ 1): what is never won back.
+   */
   net: number;
   /**
-   * The loser's pieces taken in the line, and the other side's pieces the loser took (the bad move
-   * included), even trades taken out, most valuable first: "a bishop for a pawn".
+   * The loser's pieces taken, and the other side's pieces the loser took (the bad move included),
+   * up to where the loss settles, even trades taken out, most valuable first: "a bishop for a pawn".
    */
   lost: PieceSymbol[];
   won: PieceSymbol[];
@@ -200,19 +203,30 @@ export function lossFacts(fenBefore: string, move: string, refutation: readonly 
   if (steps.length === 0) return null;
 
   const start = balance(fenBefore, loser);
+  // down[i]: how far the loser is behind after move i of the line; stuck[i]: the least of that
+  // from move i to the end (what they never win back).
   const down = steps.map((s) => start - balance(fenAfter(s), loser));
-  const net = down.at(-1)!;
-  if (net < 1) return null;
-  // The capture after which the loser stays down at least `net` to the end of the line: that's
-  // where the loss sticks (anything taken before it was traded back).
-  let k = down.length - 1;
-  while (k > 0 && down[k - 1] >= net) k--;
+  const stuck = [...down];
+  for (let i = stuck.length - 2; i >= 0; i--) stuck[i] = Math.min(stuck[i], stuck[i + 1]);
+  // The loss is made by one of the punishing side's early captures: the first one after which the
+  // loser stays down within a pawn of the most any of them keeps. So a pawn won later in the line
+  // doesn't hide the piece that fell first, and a piece traded back doesn't count.
+  const captures = steps.flatMap((s, i) => (i < MAX_LOSS_PLY && s.captured && s.capturedOn && s.color !== loser ? [i] : []));
+  const most = Math.max(0, ...captures.map((i) => stuck[i]));
+  if (most < 1) return null;
+  const k = captures.find((i) => stuck[i] >= Math.max(1, most - 1))!;
   const sticks = steps[k];
-  if (!sticks.captured || !sticks.capturedOn || sticks.color === loser || k + 1 > MAX_LOSS_PLY) return null;
+  // Both set: `captures` only holds captures.
+  const victimPiece = sticks.captured!;
+  const victimSquare = sticks.capturedOn!;
+  const net = stuck[k];
+  // Count the pieces up to where the loser is first down by exactly what sticks.
+  let settle = k;
+  while (down[settle] > net) settle++;
 
   const lostAll: PieceSymbol[] = [];
   const wonAll: PieceSymbol[] = bad.captured ? [bad.captured] : [];
-  for (const s of steps) if (s.captured) (s.color === loser ? wonAll : lostAll).push(s.captured);
+  for (const s of steps.slice(0, settle + 1)) if (s.captured) (s.color === loser ? wonAll : lostAll).push(s.captured);
   const { lost, won } = cancelTrades(lostAll, wonAll);
   return {
     loser,
@@ -220,13 +234,13 @@ export function lossFacts(fenBefore: string, move: string, refutation: readonly 
     lost,
     won,
     victim: {
-      piece: sticks.captured,
-      square: sticks.capturedOn,
+      piece: victimPiece,
+      square: victimSquare,
       at: k + 1,
       uci: sticks.uci,
       san: sticks.san,
       by: sticks.piece,
-      undefended: new Chess(fenAfterBad).attackers(sticks.capturedOn, loser === "white" ? "w" : "b").length === 0,
+      undefended: new Chess(fenAfterBad).attackers(victimSquare, loser === "white" ? "w" : "b").length === 0,
     },
     line: steps.slice(0, k + 1).map((s) => s.uci),
     tactic: k > 0 ? tacticOf(steps[0]) : undefined,
@@ -290,14 +304,21 @@ export function bishopPair(fen: string): Side | null {
   return null;
 }
 
-/** "the bishop", "a bishop for a pawn", "a rook and a knight"… */
+const COUNT = ["", "a", "two", "three", "four", "five", "six", "seven", "eight"];
+
+/** "a bishop", "a knight for two pawns", "a rook and a knight"… (at most two kinds of piece a side, most valuable first). */
 export function piecesWords(lost: readonly PieceSymbol[], won: readonly PieceSymbol[]): string {
   const list = (ps: readonly PieceSymbol[]) => {
-    const names = ps.filter((p) => p !== "k").map((p) => `a ${PIECE_NAME[p]}`);
-    return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+    const counts = new Map<PieceSymbol, number>();
+    for (const p of ps) if (p !== "k") counts.set(p, (counts.get(p) ?? 0) + 1);
+    const names = [...counts]
+      .sort(([a], [b]) => VALUE[b] - VALUE[a])
+      .slice(0, 2)
+      .map(([p, n]) => (n === 1 ? `a ${PIECE_NAME[p]}` : `${COUNT[n] ?? n} ${PIECE_NAME[p]}s`));
+    return names.length <= 1 ? (names[0] ?? "") : `${names[0]} and ${names[1]}`;
   };
-  const gave = list(lost.slice(0, 2));
-  const got = list(won.slice(0, 2));
+  const gave = list(lost);
+  const got = list(won);
   return got ? `${gave} for ${got}` : gave;
 }
 
