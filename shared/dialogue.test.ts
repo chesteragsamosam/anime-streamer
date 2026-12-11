@@ -14,8 +14,9 @@ test("every line of the spec, the laughter library, the move comments and the lo
   // And 28 growing-the-channel lines (subscribe after a win, members invite, a question for chat) in 3.
   // And 28 quick-button lines (introduce herself, ask for challengers, say goodbye) in 3.
   // And 16 favorite-opening lines (the Smith-Morra and the Alien Gambit) in 2.
-  assert.equal(DIALOGUE.length, 225 + 110 + 82 + 23 + 23 + 30 + 20 + 131 + 48 + 20 + 29 + 110 + 49 + 28 + 28 + 16);
-  assert.equal(DIALOGUE_GROUPS.length, 25 + 11 + 11 + 4 + 5 + 1 + 2 + 16 + 6 + 5 + 11 + 11 + 7 + 3 + 3 + 2);
+  // And 28 start-of-game lines (greeting the opponent, naming the opening) in 4.
+  assert.equal(DIALOGUE.length, 225 + 110 + 82 + 23 + 23 + 30 + 20 + 131 + 48 + 20 + 29 + 110 + 49 + 28 + 28 + 16 + 28);
+  assert.equal(DIALOGUE_GROUPS.length, 25 + 11 + 11 + 4 + 5 + 1 + 2 + 16 + 6 + 5 + 11 + 11 + 7 + 3 + 3 + 2 + 4);
   assert.equal(new Set(DIALOGUE.map((l) => l.id)).size, DIALOGUE.length);
 });
 

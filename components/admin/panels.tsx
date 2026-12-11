@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Hint } from "./Hint";
 import {
   ANNOUNCEMENT_MAX,
+  BANTER_MODES,
   GOAL_LABEL_MAX,
   EMOTIONS,
   MAX_SAY,
@@ -12,6 +13,8 @@ import {
   SERVICES,
   SPEECH_OUTPUTS,
   type ClientToServerEvents,
+  type BanterMode,
+  type ExplainSettings,
   type FollowerGoal,
   type Emotion,
   type GameTalk,
@@ -37,6 +40,7 @@ type TestKind = Parameters<ClientToServerEvents["admin:test"]>[0];
 const SERVICE_LABEL: Record<ServiceName, string> = {
   lichess: "Lichess",
   engine: "Patricia engine",
+  stockfish: "Stockfish explainer",
   youtube: "YouTube",
   twitch: "Twitch",
   gemini: "Brain",
@@ -569,6 +573,8 @@ export function MoveCommentsPanel({ state, socket }: { state: StreamState; socke
             : "She stays quiet about moves."}
       </p>
 
+      <ExplainSwitches state={state} socket={socket} />
+
       <h3 className="col-head mt-6 mb-2">
         Thinking out loud (long games)
         <Hint>
@@ -595,6 +601,120 @@ export function MoveCommentsPanel({ state, socket }: { state: StreamState; socke
             : "She doesn't think out loud during games."}
       </p>
     </section>
+  );
+}
+
+type ExplainSwitch = Exclude<keyof ExplainSettings, "banter">;
+
+const EXPLAIN_SWITCHES: [ExplainSwitch, string][] = [
+  ["reactions", "Explain blunders"],
+  ["evalCommand", "!eval in words"],
+  ["review", "Review after the game"],
+  ["rephrase", "Gemini rewording"],
+];
+
+/** The Stockfish explainer (server/explain): it explains moves already played; Patricia still plays. */
+function ExplainSwitches({ state, socket }: { state: StreamState; socket: StreamSocket }) {
+  const ex = state.explain;
+  const missing = state.services.stockfish.state === "off";
+  const brainWrites = state.brain.settings.ownTalk === "brain";
+  return (
+    <>
+      <h3 className="col-head mt-6 mb-2">
+        Explaining moves (Stockfish)
+        <Hint>
+          Stockfish runs next to Patricia only to explain: one thread, a short look at each position, and it waits while
+          Patricia thinks. It never picks her moves. Fair play: during a game she only explains moves already played, a
+          blunder only once the board has punished it, and never names a move to play, a threat or a hanging piece. After
+          the game, !eval may name the better move.
+        </Hint>
+      </h3>
+      {missing && (
+        <p className="mb-2 rounded-lg bg-cloud px-3 py-2 text-sm font-semibold text-accent">
+          Stockfish isn&rsquo;t installed (engine/stockfish.exe, see engine/README.md): no explanations, and !eval shows
+          Patricia&rsquo;s number as before.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {EXPLAIN_SWITCHES.map(([key, label]) => (
+          <button
+            key={key}
+            className={`btn btn-sm ${ex[key] ? "btn-ink" : "btn-quiet"}`}
+            onClick={() => socket.emit("admin:explain", { [key]: !ex[key] })}
+          >
+            {label}: {ex[key] ? "on" : "off"}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-dim">
+        {ex.reactions
+          ? "After a blunder is punished on the board, she says what went wrong (“it left my knight on f3 hanging”). "
+          : "No blunder explanations. "}
+        {ex.evalCommand ? "!eval: Stockfish's score in words, the material and the latest punished blunder. " : "!eval: Patricia's number. "}
+        {ex.review ? "When a game ends, she reviews it out loud: her worst move, her opponent's, and what was better. " : "No review after the game. "}
+        {ex.rephrase
+          ? brainWrites
+            ? "Gemini puts the explanation in her voice (only the facts; checked; it waits for approval unless auto-approve is on)."
+            : "Gemini rewording only works while Gemini writes her own talk (Who writes her lines)."
+          : "Explanations are said as written."}
+      </p>
+      <BanterControls state={state} socket={socket} />
+    </>
+  );
+}
+
+const BANTER_LABEL: Record<BanterMode, string> = { off: "Off", rare: "Rare", sometimes: "Sometimes", often: "Often" };
+const BANTER_HINT: Record<BanterMode, string> = {
+  off: "No board banter during games.",
+  rare: "At most one line every 16 moves (8 each) and 3 minutes.",
+  sometimes: "At most one line every 8 moves (4 each) and 75 seconds.",
+  often: "At most one line every 4 moves (2 each) and 30 seconds.",
+};
+const BANTER_TOPICS: [ExplainSwitch, string][] = [
+  ["banterPawns", "Doubled / lonely pawns"],
+  ["banterBishops", "Bishop pair"],
+  ["banterRooks", "Rook on an open file"],
+];
+
+/** Live board banter (server/explain/banter.ts): board facts only, no Stockfish; works without it. */
+function BanterControls({ state, socket }: { state: StreamState; socket: StreamSocket }) {
+  const ex = state.explain;
+  return (
+    <>
+      <h3 className="col-head mt-6 mb-2">
+        Board banter during games
+        <Hint>
+          She jokes about what the move just played changed on the board, like any streamer: doubled pawns, a lonely pawn,
+          the bishop pair, a rook on an open file. Only what anyone watching can already see, never from Stockfish, never a
+          threat, a target or a move to play (fair play). Only when she&rsquo;s quiet; works without Stockfish.
+        </Hint>
+      </h3>
+      <div className="flex flex-wrap gap-2">
+        {BANTER_MODES.map((mode) => (
+          <button
+            key={mode}
+            className={`btn btn-sm ${ex.banter === mode ? "btn-ink" : "btn-quiet"}`}
+            onClick={() => socket.emit("admin:explain", { banter: mode })}
+          >
+            {BANTER_LABEL[mode]}
+          </button>
+        ))}
+      </div>
+      {ex.banter !== "off" && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {BANTER_TOPICS.map(([key, label]) => (
+            <button
+              key={key}
+              className={`btn btn-sm ${ex[key] ? "btn-ink" : "btn-quiet"}`}
+              onClick={() => socket.emit("admin:explain", { [key]: !ex[key] })}
+            >
+              {label}: {ex[key] ? "on" : "off"}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="mt-2 text-xs text-dim">{BANTER_HINT[ex.banter]}</p>
+    </>
   );
 }
 

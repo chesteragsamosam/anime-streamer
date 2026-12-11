@@ -14,6 +14,7 @@ import {
   lineClips,
   type DialogueGroup,
   type DialogueLine,
+  isTemplateLine,
 } from "@/shared/dialogue";
 import { creditsLeft, CreditsLine, fmtSecs, TaggedText, useClipPlayer } from "./voice";
 
@@ -43,14 +44,16 @@ export function LinesPanel({ state, socket, clips }: { state: StreamState; socke
     const q = query.trim().toLowerCase();
     const pool = searching ? DIALOGUE : group.lines;
     return pool.filter((l) => {
-      if (filter === "missing" && ready.has(l.id)) return false;
+      if (filter === "missing" && (ready.has(l.id) || isTemplateLine(l))) return false;
       if (filter === "ready" && !ready.has(l.id)) return false;
       return !q || l.text.toLowerCase().includes(q) || l.emotion.includes(q) || l.id.includes(q);
     });
   }, [query, searching, group, filter, ready]);
 
-  const voiced = DIALOGUE.filter((l) => ready.has(l.id)).length;
-  const missingIn = (g: DialogueGroup) => g.lines.filter((l) => !ready.has(l.id));
+  // Lines filled in on stream ({opponent}, {opening}) are voiced when said, never ahead.
+  const voiceable = DIALOGUE.filter((l) => !isTemplateLine(l));
+  const voiced = voiceable.filter((l) => ready.has(l.id)).length;
+  const missingIn = (g: DialogueGroup) => g.lines.filter((l) => !ready.has(l.id) && !isTemplateLine(l));
   const groupMissing = missingIn(group);
   const charsFor = (ls: DialogueLine[]) => ls.reduce((s, l) => s + dialogueScript(l).length, 0);
   const budgetLeft = voice.budget > 0 ? Math.max(0, voice.budget - voice.charsUsed) : Infinity;
@@ -87,10 +90,10 @@ export function LinesPanel({ state, socket, clips }: { state: StreamState; socke
       <aside className="card h-fit space-y-4 lg:sticky lg:top-36 lg:max-h-[calc(100vh-10rem)] lg:overflow-auto">
         <div>
           <div className="text-[15px] font-semibold">
-            {voiced} of {DIALOGUE.length} voiced
+            {voiced} of {voiceable.length} voiced
           </div>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-cloud">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${(voiced / DIALOGUE.length) * 100}%` }} />
+            <div className="h-full rounded-full bg-accent" style={{ width: `${(voiced / voiceable.length) * 100}%` }} />
           </div>
           {!elevenOff && (
             <div className="mt-2">
@@ -265,7 +268,11 @@ function LineRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        {clip ? (
+        {isTemplateLine(line) ? (
+          <span className="max-w-56 text-right text-xs leading-tight text-dim" title="The name or opening changes every game, so it can't be voiced ahead of time">
+            Filled in during the game, voiced when she says it
+          </span>
+        ) : clip ? (
           <>
             <span className="text-right text-xs leading-tight tabular-nums text-dim">
               {fmtSecs(clip.durationMs)}

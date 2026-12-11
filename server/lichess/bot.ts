@@ -28,6 +28,7 @@ import { MoveCommentator } from "./move-comments";
 import { moveEvents } from "./move-events";
 import { Musings } from "./musings";
 import { FeelingTalk } from "./feeling-talk";
+import { GameIntro } from "./game-intro";
 import { talkStyle, type TalkStyle } from "../../shared/game-talk";
 import { EndLines } from "./game-end";
 import { speechQueue } from "../speech-queue";
@@ -57,6 +58,8 @@ const GAME_IDLE_MS = 60_000;
 const ACCEPT_HOLD_MS = 30_000;
 /** After a game she finishes talking before the next one; but never waits longer than this. */
 const WRAP_UP_MAX_MS = 120_000;
+/** The longest the next game waits for her after-game review on the board (every important moment). */
+const REVIEW_WAIT_MAX_MS = 600_000;
 /** How often to check whether she's done talking. */
 const WRAP_UP_POLL_MS = 500;
 const MOVE_RETRIES = 4;
@@ -181,6 +184,13 @@ export class LichessBot {
   useQueue(line: ChallengeLine) {
     this.line = line;
   }
+
+  /** The Stockfish explainer (server/explain), when it's on: it says blunders once they're punished. */
+  private explainer: { ownsBlunders(): boolean; reviewing?(): boolean } | null = null;
+
+  useExplainer(explainer: { ownsBlunders(): boolean; reviewing?(): boolean } | null) {
+    this.explainer = explainer;
+  }
   private searches = 0;
   private engineReady = false;
   private readonly stopper = new AbortController();
@@ -200,6 +210,21 @@ export class LichessBot {
       const said = ownTalk.say(line, "game");
       // The board comes first: a comment cuts filler talk (a musing only for urgent moves, see quiet) short.
       if (said && filler) speechQueue.stop();
+      return said;
+    },
+  });
+  /** At the start of the game on stream: she greets her opponent by name, then names the opening. */
+  private readonly intro = new GameIntro({
+    // Filler talk (idle talk, how she feels) doesn't hold it up: the game starting cuts it short.
+    quiet: () => {
+      const { speaking, queue } = store.state;
+      return queue.length === 0 && !ownTalk.writing() && (!speaking || speaking.filler === "idle" || speaking.filler === "feeling");
+    },
+    say: (line) => {
+      const filler = this.speakingFiller();
+      const said = ownTalk.say(line, "game");
+      if (said && filler) speechQueue.stop();
+      if (said) log.info("lichess", `Game start (${line.trigger}): “${line.text}”`);
       return said;
     },
   });
@@ -304,6 +329,8 @@ export class LichessBot {
   private talkTick() {
     this.publishLobby();
     const now = this.talkNow();
+    // The greeting and the opening come first; how she feels can wait for the next quiet moment.
+    if (this.intro.tick(now?.view ?? null)) return;
     this.musings.tick(now?.style === "think" ? now.view : null);
     this.feelings.tick(now?.style === "moves" ? now.view : null);
   }
@@ -472,7 +499,11 @@ export class LichessBot {
    * comment): the next game waits until she's done (at most WRAP_UP_MAX_MS after the game).
    */
   private get wrappingUp() {
-    if (!this.lastGameEnd || Date.now() - this.lastGameEnd > WRAP_UP_MAX_MS) return false;
+    if (!this.lastGameEnd) return false;
+    const since = Date.now() - this.lastGameEnd;
+    // Her review of the game on the board (server/explain) goes to the end first, within reason.
+    if (since <= REVIEW_WAIT_MAX_MS && (this.explainer?.reviewing?.() ?? false)) return true;
+    if (since > WRAP_UP_MAX_MS) return false;
     // Her ending, library or Gemini-written (being written, waiting or being said).
     return speechQueue.isBusyWith("game") || speechQueue.isBusyWith("brain") || ownTalk.writing();
   }
@@ -951,7 +982,10 @@ export class LichessBot {
     const chosen = lines.find((l) => l.pv[0] === result.move) ?? best;
     if (this.featuredId !== g.id) return { reaction: null, chosen: chosen.score };
 
-    const own = judgeOwnMove({ fen: g.replay.fen, best, chosen });
+    // Fair play: her own blunder isn't announced the moment she plays it (her opponent could be
+    // watching and would know to look for it). She notices it after their reply, as below.
+    const ownJudged = judgeOwnMove({ fen: g.replay.fen, best, chosen });
+    const own = ownJudged?.trigger === "trixie_blunder" ? null : ownJudged;
     let theirs: Judgement | null = null;
     const theirMove = g.replay.uci.at(-1);
     if (theirMove) {
@@ -963,6 +997,8 @@ export class LichessBot {
         log.warn("lichess", `Could not judge ${g.opponent}'s move: ${errText(err)}`);
       }
     }
+    // The explainer says blunders itself, with what happened, once the board has punished them.
+    if (theirs && this.explainer?.ownsBlunders() && (theirs.trigger === "trixie_blunder" || theirs.trigger === "opponent_blunder")) theirs = null;
     return { reaction: pickReaction(own, theirs), chosen: chosen.score };
   }
 

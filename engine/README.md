@@ -16,3 +16,13 @@ isready
 go movetime 1000
 quit
 ```
+
+## Stockfish (optional: move explanations)
+
+Stockfish never plays here: it only explains moves on stream (blunder reactions and `!eval`).
+Download Stockfish for Windows from https://stockfishchess.org/download/, unzip it and copy the
+`.exe` here as `stockfish.exe` (or set `STOCKFISH_PATH` in `.env`). If it doesn't start on this
+PC, try a more compatible build from the same page.
+
+Check it the same way as Patricia (`engine\stockfish.exe`, then `uci`, `isready`,
+`go movetime 1000`, `quit`), or play a sample game through the explainer: `pnpm explain`.

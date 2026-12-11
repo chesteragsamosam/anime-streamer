@@ -3,13 +3,15 @@
 import type { SpeechAlignment } from "./lipsync";
 import type { MusicView } from "./music";
 import type { KnowledgeKey, MemoryEdit, MemoryEndResult, MemoryView, SupportEvent } from "./memory";
+import type { FeedbackEdit, FeedbackEntry } from "./feedback";
 import type { VoiceClip, VoiceUsage } from "./voice";
 import type { QuickAction, QuickResult } from "./quick";
 
 export const EMOTIONS = ["neutral", "happy", "smug", "thinking", "shocked", "sad", "angry", "scared"] as const;
 export type Emotion = (typeof EMOTIONS)[number];
 
-export const SERVICES = ["lichess", "engine", "youtube", "twitch", "gemini", "elevenlabs"] as const;
+/** "stockfish": the second engine that only explains moves (server/explain), never plays them. */
+export const SERVICES = ["lichess", "engine", "stockfish", "youtube", "twitch", "gemini", "elevenlabs"] as const;
 export type ServiceName = (typeof SERVICES)[number];
 
 /** off = not configured, ready = configured but not connected yet. */
@@ -51,12 +53,65 @@ export interface ChatMessage {
 export type SpeechSource = "admin" | "brain" | "alert" | "chat" | "game" | "idle";
 
 /** When she comments on moves: every move (when she's quiet), only castling / en passant / promotion, or never. */
+/** An arrow on the board (from–to squares): red for the move played, green for the better one, blue for the answer. */
+export interface BoardArrow {
+  from: string;
+  to: string;
+  color: "red" | "green" | "blue";
+}
+
+/**
+ * Her after-game review on the board: she walks through the game's important moments in order,
+ * and the board shows each one (the position, the move played, the better move, the square that
+ * mattered) while she talks about it.
+ */
+export interface ReviewView {
+  gameId: string;
+  fen: string;
+  lastMove?: string;
+  arrows: BoardArrow[];
+  /** Squares ringed on the board (the piece that fell, the weakened king…). */
+  marks: string[];
+  /** Over the board: "Review · 7.Ba6?? · Trixie · 1 of 3". */
+  title: string;
+}
+
+/** How often she banters about the board during a game (board facts only, never Stockfish). */
+export const BANTER_MODES = ["off", "rare", "sometimes", "often"] as const;
+export type BanterMode = (typeof BANTER_MODES)[number];
+
 export const MOVE_COMMENT_MODES = ["every", "special", "off"] as const;
 export type MoveCommentMode = (typeof MOVE_COMMENT_MODES)[number];
 
 /** How often she thinks out loud during quiet stretches of a game (a paragraph about how it's going). */
 export const MUSING_MODES = ["often", "sometimes", "off"] as const;
 export type MusingMode = (typeof MUSING_MODES)[number];
+
+/**
+ * The Stockfish explainer (server/explain): Stockfish looks at the game on stream and she explains
+ * moves already played. Patricia still picks every move. Saved with the stream settings.
+ */
+export interface ExplainSettings {
+  /** She explains a blunder out loud once the board has punished it (hers or her opponent's). */
+  reactions: boolean;
+  /** !eval answers with Stockfish's view in words. Off: Patricia's number, as before. */
+  evalCommand: boolean;
+  /** Gemini rewords her explanations in her voice (only the facts; only when Gemini writes her own talk). */
+  rephrase: boolean;
+  /** When a game ends, she reviews it out loud: her worst move, her opponent's, and what was better. */
+  review: boolean;
+  /**
+   * Live banter about what the move just played changed on the board (anyone watching can see it;
+   * no Stockfish, no threats, no advice): how often, and about what.
+   */
+  banter: BanterMode;
+  /** Doubled and isolated pawns. */
+  banterPawns: boolean;
+  /** Who has the bishop pair. */
+  banterBishops: boolean;
+  /** A rook moving onto an open file. */
+  banterRooks: boolean;
+}
 
 /** How she paces her talk during a game (shared/game-talk.ts). */
 export interface GameTalk {
@@ -344,6 +399,8 @@ export interface GameView {
   mate?: number;
   /** Her evaluations so far, one per move she thought about. */
   evalHistory?: EvalSample[];
+  /** The starting position, when the game didn't start from the usual one ("From position"). */
+  initialFen?: string;
   opponentInfo?: OpponentInfo;
   /** The opening so far, the way lichess.org names it. Missing before the first named position. */
   opening?: OpeningView;
@@ -586,6 +643,8 @@ export interface LogEntry {
 export interface StreamState {
   services: Record<ServiceName, ServiceStatus>;
   game: GameView | null;
+  /** Her after-game review walking through the game on the board; null otherwise (the board shows the game). */
+  review: ReviewView | null;
   bot: BotView;
   twitch: TwitchView;
   youtube: YouTubeView;
@@ -616,6 +675,8 @@ export interface StreamState {
   /** Her follower counts as the platforms report them, for the goal. */
   followers: FollowerCounts;
   gameTalk: GameTalk;
+  /** The Stockfish explainer's switches. */
+  explain: ExplainSettings;
   /** ElevenLabs model and character use this session. */
   voice: VoiceUsage;
   /** Gemini: chat-reply settings and token use this session. */
@@ -651,6 +712,8 @@ export interface ServerToClientEvents {
   voiceLibrary: (clips: VoiceClip[]) => void;
   /** Her memory, for the Memory tab (admin sockets that asked with admin:memoryWatch). */
   memory: (view: MemoryView) => void;
+  /** Viewers' !feedback, newest first (admin sockets that asked with admin:feedbackWatch). */
+  feedback: (entries: FeedbackEntry[]) => void;
 }
 
 export interface ClientToServerEvents {
@@ -683,6 +746,8 @@ export interface ClientToServerEvents {
   /** The follower goal in the overlay's info bar. */
   "admin:goal": (patch: Partial<FollowerGoal>) => void;
   "admin:gameTalk": (patch: Partial<GameTalk>) => void;
+  /** The Stockfish explainer: blunder explanations, !eval, Gemini rewording. */
+  "admin:explain": (patch: Partial<ExplainSettings>) => void;
   /** Gemini chat replies: on/off, who she answers and how often. */
   "admin:brain": (patch: Partial<BrainSettings>) => void;
   /** Ask Gemini to answer a sample chat message now (skips the filter and cooldowns). */
@@ -695,6 +760,9 @@ export interface ClientToServerEvents {
   /** "End stream & remember": she writes the diary entry and today's games start over. */
   "admin:memoryEnd": (ack: (result: MemoryEndResult) => void) => void;
   "admin:memoryEdit": (edit: MemoryEdit) => void;
+  /** The Feedback tab is open (true) or closed: its socket gets `feedback` updates while open. */
+  "admin:feedbackWatch": (on: boolean) => void;
+  "admin:feedbackEdit": (edit: FeedbackEdit) => void;
   "admin:announcement": (patch: Partial<Announcement>) => void;
   "admin:music": (patch: Partial<Pick<MusicView, "on" | "volume" | "pick" | "sfx">>) => void;
   /** Voice a line into the library without playing it on stream. */

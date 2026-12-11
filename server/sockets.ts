@@ -6,7 +6,7 @@ import { store } from "./store";
 import { speechQueue } from "./speech-queue";
 import { voice } from "./tts";
 import { summary } from "./tts/library";
-import { dialogueFace, dialogueLine, dialogueScript, lineClip, type DialogueLine } from "../shared/dialogue";
+import { dialogueFace, dialogueLine, dialogueScript, isTemplateLine, lineClip, type DialogueLine } from "../shared/dialogue";
 import { isQuickAction } from "../shared/quick";
 import { QuickLines } from "./quick-lines";
 import { log } from "./log";
@@ -20,7 +20,9 @@ import type { YouTubeService } from "./youtube/youtube";
 import type { Brain } from "./brain/brain";
 import type { Rewriter } from "./brain/rewrite";
 import type { Memory } from "./memory";
+import type { FeedbackBox } from "./feedback";
 import { isKnowledgeKey, type MemoryEdit } from "../shared/memory";
+import type { FeedbackEdit } from "../shared/feedback";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
 type Client = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -35,11 +37,13 @@ interface Services {
   brain: Brain;
   rewriter: Rewriter;
   memory: Memory;
+  feedback: FeedbackBox;
 }
 
 const MEMORY_EDITS: readonly MemoryEdit["type"][] = ["note", "forget", "story", "diary", "deleteDiary"];
+const FEEDBACK_EDITS: readonly FeedbackEdit["type"][] = ["done", "delete", "clearDone"];
 
-export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, brain, rewriter, memory }: Services) {
+export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, brain, rewriter, memory, feedback }: Services) {
   const withBot = (fn: (b: LichessBot) => unknown) => {
     if (bot) void fn(bot);
     else log.warn("lichess", "Lichess isn't set up: add LICHESS_TOKEN to .env and restart");
@@ -67,6 +71,10 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
   // Her memory names viewers and holds your notes: only admin sockets with the Memory tab open get it.
   memory.on("change", () => {
     if (io.sockets.adapter.rooms.get("memory")?.size) io.to("memory").emit("memory", memory.view());
+  });
+  // Viewers' !feedback names them: only admin sockets with the Feedback tab open get it.
+  feedback.on("change", () => {
+    if (io.sockets.adapter.rooms.get("feedback")?.size) io.to("feedback").emit("feedback", feedback.list());
   });
 
   io.on("connection", (socket: Client) => {
@@ -148,6 +156,7 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
     socket.on("admin:noSpend", (on) => store.setNoSpend(on));
     socket.on("admin:goal", (patch) => store.setGoal(patch));
     socket.on("admin:gameTalk", (patch) => store.setGameTalk(patch));
+    socket.on("admin:explain", (patch) => store.setExplain(patch));
     socket.on("admin:brain", (patch) => store.setBrainSettings(patch));
     socket.on("admin:brainTest", () => {
       // A sample chatter asks her something (never a !command).
@@ -186,6 +195,18 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
       if (!edit || typeof edit !== "object" || !MEMORY_EDITS.includes(edit.type)) return;
       memory.edit(edit);
     });
+    socket.on("admin:feedbackWatch", (on) => {
+      if (on) {
+        void socket.join("feedback");
+        socket.emit("feedback", feedback.list());
+      } else void socket.leave("feedback");
+    });
+    socket.on("admin:feedbackEdit", (edit) => {
+      if (!edit || typeof edit !== "object" || !FEEDBACK_EDITS.includes(edit.type)) return;
+      if (edit.type !== "clearDone" && typeof edit.id !== "string") return;
+      if (edit.type === "done") feedback.edit({ type: "done", id: edit.id, done: edit.done === true });
+      else feedback.edit(edit);
+    });
     socket.on("admin:voiceGenerate", (payload, ack) => {
       const reply = typeof ack === "function" ? ack : () => {};
       const text = typeof payload?.text === "string" ? payload.text.slice(0, 1000) : "";
@@ -214,6 +235,7 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
       const reply = typeof ack === "function" ? ack : () => {};
       const line = dialogueLine(String(id));
       if (!line) return reply({ ok: false, error: "That line isn't in the dialogue library" });
+      if (isTemplateLine(line)) return reply({ ok: false, error: "This line is filled in on stream (the opponent or the opening), so it's voiced when she says it" });
       // Already voiced, maybe by an imported file whose text differs a little: nothing to pay for.
       const saved = lineClip(line, voice.clips(), voice.usage().voiceId);
       if (saved) return reply({ ok: true, clip: saved, reused: true });
@@ -232,6 +254,7 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
     socket.on("admin:lineSay", (id) => {
       const line = dialogueLine(String(id));
       if (!line) return log.warn("voice", "That line isn't in the dialogue library");
+      if (isTemplateLine(line)) return log.warn("voice", `${line.id} is filled in during a game (the opponent or the opening); she says it then`);
       sayLine(line);
     });
     socket.on("admin:quick", (action, ack) => {

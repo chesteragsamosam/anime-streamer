@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import type {
+  ReviewView,
   BotView,
   BrainView,
   ChatMessage,
@@ -26,7 +27,7 @@ import { defaultSettings } from "./lichess/settings";
 import { mergeGameTalk } from "../shared/game-talk";
 import { mergeBrainSettings } from "../shared/brain";
 import type { SupportEvent } from "../shared/memory";
-import { loadStreamSettings, mergeAnnouncement, mergeGoal, mergeSpeechOutput, saveStreamSettings, isMoveCommentMode, isMusingMode } from "./stream-settings";
+import { loadStreamSettings, mergeAnnouncement, mergeExplain, mergeGoal, mergeSpeechOutput, saveStreamSettings, isMoveCommentMode, isMusingMode } from "./stream-settings";
 import { spendGuard } from "./spend-guard";
 
 const streamSettings = loadStreamSettings();
@@ -42,6 +43,7 @@ function initialServices(): Record<ServiceName, ServiceStatus> {
   return {
     lichess: s(isConfigured.lichess, "LICHESS_TOKEN missing"),
     engine: s(isConfigured.engine, "Patricia binary not found"),
+    stockfish: s(isConfigured.stockfish, "Stockfish not found: explanations off (optional)"),
     youtube: s(isConfigured.youtube, "YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET missing"),
     twitch: s(isConfigured.twitch, "TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET missing"),
     gemini: s(isConfigured.gemini, "GEMINI_API_KEY / OPENAI_API_KEY missing"),
@@ -57,6 +59,7 @@ class Store extends EventEmitter {
   state: StreamState = {
     services: initialServices(),
     game: null,
+    review: null,
     bot: {
       mode: config.ACCEPT_ON_START ? "auto" : "off",
       settings: defaultSettings(),
@@ -102,6 +105,7 @@ class Store extends EventEmitter {
     goal: streamSettings.goal,
     followers: {},
     gameTalk: streamSettings.gameTalk,
+    explain: streamSettings.explain,
     voice: {
       modelId: config.ELEVENLABS_MODEL_ID,
       voiceId: config.ELEVENLABS_VOICE_ID ?? "",
@@ -331,6 +335,19 @@ class Store extends EventEmitter {
     this.changed();
   }
 
+  /** Her after-game review on the board (server/explain): a position from the game, or null for the game itself. */
+  setReview(review: ReviewView | null) {
+    this.state.review = review;
+    this.changed();
+  }
+
+  /** The Stockfish explainer's switches; bad values are ignored. */
+  setExplain(patch: unknown) {
+    this.state.explain = mergeExplain(this.state.explain, patch);
+    this.saveStreamSettings();
+    this.changed();
+  }
+
   /** Chat-reply settings from the dashboard; bad values are ignored, numbers kept in range. */
   setBrainSettings(patch: unknown) {
     this.state.brain = { ...this.state.brain, settings: mergeBrainSettings(this.state.brain.settings, patch) };
@@ -346,8 +363,8 @@ class Store extends EventEmitter {
 
   private saveStreamSettings() {
     try {
-      const { speechOutput, announcement, moveComments, musings, gameTalk, noSpend, goal } = this.state;
-      saveStreamSettings({ speechOutput, announcement, moveComments, musings, gameTalk, brain: this.state.brain.settings, noSpend, goal });
+      const { speechOutput, announcement, moveComments, musings, gameTalk, noSpend, goal, explain } = this.state;
+      saveStreamSettings({ speechOutput, announcement, moveComments, musings, gameTalk, brain: this.state.brain.settings, noSpend, goal, explain });
     } catch (err) {
       this.addLog({ level: "warn", scope: "settings", message: `Couldn't save stream settings: ${err instanceof Error ? err.message : String(err)}` });
     }

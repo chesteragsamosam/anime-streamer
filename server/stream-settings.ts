@@ -2,12 +2,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, resolve } from "node:path";
 import {
   ANNOUNCEMENT_MAX,
+  BANTER_MODES,
   GOAL_LABEL_MAX,
   GOAL_TARGET_MAX,
   MOVE_COMMENT_MODES,
   MUSING_MODES,
   SPEECH_OUTPUTS,
   type Announcement,
+  type BanterMode,
+  type ExplainSettings,
   type FollowerGoal,
   type BrainSettings,
   type GameTalk,
@@ -33,6 +36,8 @@ export interface StreamSettings {
   goal: FollowerGoal;
   /** "No paid calls": Gemini and ElevenLabs stay off (for testing without spending). See spend-guard.ts. */
   noSpend: boolean;
+  /** The Stockfish explainer (server/explain). */
+  explain: ExplainSettings;
 }
 
 export const defaultStreamSettings = (): StreamSettings => ({
@@ -44,7 +49,36 @@ export const defaultStreamSettings = (): StreamSettings => ({
   gameTalk: defaultGameTalk(),
   brain: defaultBrainSettings(),
   noSpend: false,
+  explain: defaultExplain(),
 });
+
+/** Explanations, the Stockfish !eval, the review and some board banter on; Gemini rewording off until you switch it on. */
+export const defaultExplain = (): ExplainSettings => ({
+  reactions: true,
+  evalCommand: true,
+  rephrase: false,
+  review: true,
+  banter: "sometimes",
+  banterPawns: true,
+  banterBishops: true,
+  banterRooks: true,
+});
+
+/** The explainer's switches with the valid parts of `patch`. */
+export function mergeExplain(base: ExplainSettings, patch: unknown): ExplainSettings {
+  const p = (patch && typeof patch === "object" ? patch : {}) as Record<string, unknown>;
+  const pick = (k: Exclude<keyof ExplainSettings, "banter">) => (typeof p[k] === "boolean" ? (p[k] as boolean) : base[k]);
+  return {
+    reactions: pick("reactions"),
+    evalCommand: pick("evalCommand"),
+    rephrase: pick("rephrase"),
+    review: pick("review"),
+    banter: (BANTER_MODES as readonly unknown[]).includes(p.banter) ? (p.banter as BanterMode) : base.banter,
+    banterPawns: pick("banterPawns"),
+    banterBishops: pick("banterBishops"),
+    banterRooks: pick("banterRooks"),
+  };
+}
 
 export const isMoveCommentMode = (v: unknown): v is MoveCommentMode => (MOVE_COMMENT_MODES as readonly unknown[]).includes(v);
 export const isMusingMode = (v: unknown): v is MusingMode => (MUSING_MODES as readonly unknown[]).includes(v);
@@ -96,6 +130,7 @@ export function loadStreamSettings(path = STREAM_SETTINGS_PATH): StreamSettings 
       brain: mergeBrainSettings(d.brain, raw.brain),
       goal: mergeGoal(d.goal, raw.goal),
       noSpend: typeof raw.noSpend === "boolean" ? raw.noSpend : d.noSpend,
+      explain: mergeExplain(d.explain, raw.explain),
     };
   } catch {
     return d;

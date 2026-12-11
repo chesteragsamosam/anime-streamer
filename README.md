@@ -97,9 +97,86 @@ Start `pnpm dev` and open the dashboard.
   - **Resign:** when she's down 8 pawns or more (or faces a forced mate) for 4 moves in a
     row, but never while the opponent has under 15 seconds left.
 
+**The start of a game** (`server/lichess/game-intro.ts`): at the first quiet moment she greets
+her opponent out loud by name (as a person would say it: "Pawn_Storm" → "Pawn Storm"), with a
+"welcome back" for someone she has played before and its own greeting for the Lichess computer.
+Once each side has made three moves, she names the opening (its family: "Caro-Kann Defense", not every variation);
+her two favorite gambits keep their own lines. Each once per game, only in the first moves.
+With her own talk set to Gemini, Gemini writes these (it knows the opponent's name, bio and the
+opening); otherwise, or when Gemini is off or out of requests, the library lines in Lines →
+Game reactions are said with the name and opening filled in. Those can't be voiced ahead of
+time, so each new one costs ElevenLabs characters once (a name or opening she has said before
+replays free) and, with No paid calls on, plays silently with subtitles.
+
 The `.env` values `ACCEPT_SPEEDS`, `ACCEPT_RATED`, `ACCEPT_CASUAL` and `ENGINE_SKILL_LEVEL`
 only fill in these settings until you first press Save. The W/L/D count
 is for the current session. If the server restarts mid-game, she picks the game back up.
+
+## Move explanations (Stockfish, optional)
+
+Patricia still picks every move. A separate Stockfish runs next to her only to explain moves
+on stream, and nothing it finds goes back into her moves, her draws or her resigning. It is kept
+small so Patricia isn't slowed: 1 thread, 16 MB hash, 250 ms per position, lower CPU priority,
+and it waits whenever Patricia is thinking.
+
+Setup: put `stockfish.exe` in `engine/` (see `engine/README.md`) or set `STOCKFISH_PATH`.
+Without it everything works as before. The "Stockfish explainer" light in the control room
+shows whether it's running.
+
+- **Blunder reactions:** when a move loses at least two points of material and the board
+  has actually punished it, Trixie says what happened, for her blunders and her opponent's:
+  "Ouch. My bishop to a6 was a blunder: nothing guarded my bishop there, and they took it."
+- **`!eval`:** Stockfish's score in numbers and words, the material, and the latest punished
+  blunder. During a game the score is for the position before Trixie's last move (the same
+  moment as the eval bar). After the game it's the final position, the biggest mistake and
+  the move Stockfish preferred. If Stockfish is missing or slow, the old reply goes out.
+- **Review after every game, on the board:** a few seconds after the game ends, once she's
+  quiet, she walks the audience through every important moment (every mistake and blunder, both
+  sides), from the start of the game. Each one goes up on the stream's board as she says it: the
+  position before the move, the move played as a red arrow, Stockfish's better move as a green
+  arrow, and a ring around the square that mattered (the piece that was lost, the weakened king,
+  the new weak pawn). A tag on the board says which moment it is ("Review · 7.Ba6?? · Trixie ·
+  1 of 3"). She starts and ends on the final position ("I found three moments worth a look.
+  Let's go from the start." … "Move 7, my bishop to a6. A blunder: it left my bishop on a6
+  hanging. Knight to d2 was better." … "And that's the review."). Each moment stays up while she
+  talks, plus a short pause (at least 4 s, at most 45 s if her line never plays). The next game
+  waits for the review to finish (up to 10 minutes); a new game that starts anyway cuts it short
+  and gives the board back. Stockfish first looks at any positions it skipped during the game.
+  Not for aborted or very short games.
+- **Why a move was bad, in human terms (after the game only):** when a mistake didn't lose
+  material, the review and the after-game `!eval` give a chess reason when one clearly shows:
+  a weakened king, doubled or isolated pawns, a passed pawn given away, a rook battery or an
+  open file handed over, the bishop pair given up, or lost development time ("Move 12, my pawn
+  to g5. A mistake: it weakened my king."). These are our own rules on the board, compared with
+  Stockfish's better line a few moves ahead; when nothing clear shows, it's just "a mistake".
+  Never during a game: describing weaknesses on the board could point the way.
+- **Gemini rewording (off by default):** puts the same facts in her own words. Its line is
+  checked against the facts (no other moves or squares, no numbers but the move numbers it's
+  about, no engine talk, no advice) and the plain line is used if it fails. Only when her own talk is set to Gemini,
+  through the speech queue's approval and the spend guard.
+- **Switches** (Move comments panel, "Explaining moves"): blunder reactions, `!eval`, the
+  after-game review, Gemini rewording.
+
+**Board banter during games** (works without Stockfish): she jokes about what the move just
+played changed on the board, like any streamer: doubled pawns ("Doubled pawns for you! Cute."),
+a lonely pawn, who has the bishop pair, a rook moving onto an open file. Only what anyone
+watching can see on the board, never from Stockfish, never a threat, a target or a move to play,
+and only when she's quiet. Settings (Move comments panel, "Board banter during games"): Off /
+Rare / Sometimes / Often (at most one line every 16 / 8 / 4 moves and 3 min / 75 s / 30 s;
+default Sometimes) and a switch per topic (pawns, bishop pair, open files).
+
+**Fair play (Lichess).** The opponent may be watching, so during a game nothing she says or
+shows may help either side find a move: only moves already played are explained, and a
+blunder only after it was punished. Never the best move, a threat, a hanging piece or a mate
+count for the position on the board. Better moves and missed chances only after the game. The
+same check stops Gemini chat replies and her own talk from naming unplayed moves or giving
+advice during a game, and persona.md has the matching rule.
+
+Try it offline (no stream, nothing paid): `pnpm explain` plays a sample game through the
+real Stockfish and prints what she'd say (explanations and banter), then her review step by
+step with what the board shows (position, arrows, ringed squares). `pnpm explain -- --moves "e4 e5 Nf3 …"` or
+`--pgn game.pgn` for your own game, `--trixie black` for her colour, `--eval` to show `!eval`
+after every move, `--log` for the judging behind it.
 
 ## YouTube
 
@@ -178,6 +255,11 @@ What it does:
 - **Commands** (3 s cooldown per command, 15 s per viewer; mods skip the per-viewer wait):
   `!challenge <lichess name>` (also `!play`, `!join`), `!leave`, `!queue`, `!game`,
   `!eval`, `!rating`, `!record`, `!lichess`, `!help`.
+- **`!feedback <idea>`** (also `!suggest`, `!idea`): viewers tell you how Trixie could be a
+  better streamer. It's saved to `data/feedback.json` and listed under **Memory → Viewer
+  feedback**, where you can mark items done, delete them, or copy the new ones. Only you see
+  it: it never goes into her prompts, and her overlay reply thanks them without repeating
+  what they wrote. Up to 3 per viewer an hour (mods: no limit), no chat-wide cooldown.
 
 **Viewer queue** (dashboard): viewers join with `!challenge <lichess name>`; the name is
 checked on Lichess first, and one entry per viewer. **Challenge next** (or the
@@ -211,7 +293,7 @@ What it does:
 
 Game talk still comes from the voiced dialogue library, not Gemini.
 
-Run `pnpm test` for the unit tests (the engine test is skipped if Patricia isn't installed).
+Run `pnpm test` for the unit tests (the engine tests are skipped if Patricia or Stockfish isn't installed).
 
 ## Info bar (under the board)
 
@@ -311,11 +393,12 @@ server/brain/persona.md Trixie's personality (Gemini system prompt)
 server/brain            Gemini client, chat filter, reply checks, chat replies
 shared/types.ts         types shared by server and browser
 public/avatar           PNGtuber art (see its README)
-engine/                 patricia.exe (git-ignored)
+engine/                 patricia.exe, stockfish.exe (git-ignored)
 server/engine           Patricia UCI wrapper
+server/explain          Stockfish explainer: judges moves, explains blunders, !eval (never plays)
 server/lichess          Lichess bot: event stream, challenges, game loop, viewer queue
 server/twitch           Twitch sign-in, EventSub chat/alerts, !commands, chat replies
-scripts/                one-off tools (Lichess bot upgrade)
+scripts/                one-off tools (Lichess bot upgrade, `pnpm explain`)
 ```
 
 Brand: CAISSA "Board Core": Outfit, navy, Trust Blue, Signal Cyan.
