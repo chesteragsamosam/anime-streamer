@@ -98,3 +98,17 @@ test("runCommand routes to the right answer", async () => {
   assert.match((await runCommand("rating", [], viewer, deps))!, /Blitz 1800/);
   assert.match((await runCommand("help", [], viewer, deps))!, /!challenge/);
 });
+
+test("!eval uses the Stockfish explanation in a live game and falls back without one", async () => {
+  const base: CommandDeps = {
+    state: () => state({ game: game({ evalCp: 40 }) }),
+    join: async () => "joined",
+    leave: () => "left",
+    ratings: async () => ({}),
+  };
+  const words = "Stockfish: +0.4. White is slightly better.";
+  assert.equal(await runCommand("eval", [], viewer, { ...base, explainEval: async () => words }), words);
+  assert.match((await runCommand("eval", [], viewer, { ...base, explainEval: async () => null }))!, /\+0\.40/);
+  assert.match((await runCommand("eval", [], viewer, { ...base, explainEval: async () => Promise.reject(new Error("x")) }))!, /\+0\.40/);
+  assert.match((await runCommand("eval", [], viewer, base))!, /\+0\.40/);
+});

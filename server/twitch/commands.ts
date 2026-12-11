@@ -23,6 +23,11 @@ export interface CommandDeps {
   leave(chatter: Chatter): string;
   /** Trixie's Lichess ratings, or null when Lichess can't be reached. */
   ratings(): Promise<Ratings | null>;
+  /**
+   * Stockfish's plain-words answer to !eval for the game on stream (no moves named), or null
+   * when Stockfish isn't set up or can't answer: then the engine score from the board is used.
+   */
+  explainEval?(): Promise<string | null>;
 }
 
 const ALIASES: Record<string, string> = {
@@ -143,6 +148,10 @@ export async function runCommand(name: string, args: string[], chatter: Chatter,
     case "queue":
       return queueText(s, chatter);
     case "eval":
+      if (isLive(s.game) && deps.explainEval) {
+        const words = await deps.explainEval().catch(() => null);
+        if (words) return words;
+      }
       return evalText(s.game);
     case "record":
       return recordText(s);

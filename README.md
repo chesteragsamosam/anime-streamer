@@ -297,6 +297,28 @@ Gemini and ElevenLabs cost money, so every call to them goes through one gate,
   with `--spend`, `CLAUDECODE` or `AI_AGENT` needs your approval first. Claude Code can't get
   around the guard on its own. To remove the hook, delete that entry, or review it with `/hooks`.
 
+## Stockfish explanations (optional)
+
+Patricia still chooses every move. A second engine, Stockfish, runs beside her only to put
+the game into words, with a short search (300 ms, 1 thread, 16 MB hash by default) so she
+isn't slowed down. Nothing Stockfish says ever reaches Patricia's search.
+
+- **`!eval`** in a live game answers with Stockfish's verdict and the plain reasons behind
+  it, e.g. "Stockfish: +1.2. White is clearly better. White has the safer king and more
+  space." It never names a move to play, a tactic or a hanging piece, so it can't help
+  either player (Lichess fair play). Without Stockfish, `!eval` works as before.
+- **Blunder explanations:** when Trixie reacts to a blunder (hers or the opponent's),
+  Stockfish checks the move. If it agrees it was a mistake or a blunder, a line like
+  "Engine check (Stockfish): 14... Nf6 is a blunder... Better was 14... g6, which..." goes
+  to the overlay chat feed (not spoken, no Gemini or ElevenLabs call). It is held until
+  the opponent has made their next move, or the game ends, and never shows the reply that
+  punishes the move.
+
+To turn it on, download Stockfish for Windows from https://stockfishchess.org/download/
+and save the `.exe` as `engine/stockfish.exe` (or set `STOCKFISH_PATH`). The server logs
+"Explainer: Stockfish at ..." on start. `EXPLAIN_MOVETIME_MS`, `EXPLAIN_THREADS` and
+`EXPLAIN_HASH_MB` tune the search.
+
 ## Project layout
 
 ```
@@ -311,8 +333,8 @@ server/brain/persona.md Trixie's personality (Gemini system prompt)
 server/brain            Gemini client, chat filter, reply checks, chat replies
 shared/types.ts         types shared by server and browser
 public/avatar           PNGtuber art (see its README)
-engine/                 patricia.exe (git-ignored)
-server/engine           Patricia UCI wrapper
+engine/                 patricia.exe, stockfish.exe (git-ignored)
+server/engine           Patricia UCI wrapper, Stockfish explainer (explain*.ts)
 server/lichess          Lichess bot: event stream, challenges, game loop, viewer queue
 server/twitch           Twitch sign-in, EventSub chat/alerts, !commands, chat replies
 scripts/                one-off tools (Lichess bot upgrade)

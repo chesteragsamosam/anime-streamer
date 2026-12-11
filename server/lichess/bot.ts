@@ -15,6 +15,8 @@ import { skillLabel } from "../config";
 import { log } from "../log";
 import { store } from "../store";
 import type { PatriciaEngine, SearchResult } from "../engine/patricia";
+import type { StockfishExplainer } from "../engine/explainer";
+import { trixieSays } from "../app-chat";
 import { toWhitePov, type UciScore } from "../engine/uci";
 import { LichessHttpError, type Account, type LichessApi, type PerfStat } from "./api";
 import { admitGame, decideChallenge, describeChallenge, formatClock, isValidChallengeLimit } from "./challenge-policy";
@@ -103,6 +105,13 @@ function summarize(c: Challenge, user = c.challenger): ChallengeSummary {
   };
 }
 
+/** A move that got a blunder reaction, for Stockfish to explain. */
+interface BlunderToExplain {
+  fenBefore: string;
+  move: string;
+  who: string;
+}
+
 interface Game {
   id: string;
   full: GameFull | null;
@@ -136,6 +145,11 @@ interface Game {
   book: boolean;
   /** She already said her favorite-opening line this game. */
   favoriteSaid: boolean;
+  /**
+   * Stockfish's explanations of blunders, held until the opponent has moved again (Lichess fair
+   * play: nothing about the live position reaches chat while the opponent is to move).
+   */
+  pendingExplain: { afterPly: number; text: string }[];
   finished: boolean;
   abort: AbortController;
 }
@@ -225,6 +239,8 @@ export class LichessBot {
   constructor(
     private readonly api: LichessApi,
     private readonly engine: PatriciaEngine | null,
+    /** Optional second engine that only explains blunders in words; never picks her moves. */
+    private readonly explainer: StockfishExplainer | null = null,
   ) {
     const { settings, warning } = loadSettings();
     if (warning) log.warn("lichess", warning);
@@ -655,6 +671,7 @@ export class LichessBot {
       moveFailures: 0,
       commentedPly: null,
       reactedPly: -1,
+      pendingExplain: [],
       book: Math.random() * 100 < this.settings.play.openingChance,
       favoriteSaid: false,
       finished: false,
@@ -839,6 +856,7 @@ export class LichessBot {
     const ply = replay.uci.length;
     if (g.searchingPly === ply) return;
     g.searchingPly = ply;
+    this.flushExplanations(g, ply);
 
     // Patricia budgets its own time from the real clocks (Move_Overhead covers the lag).
     // Clockless games are always declined; a resumed one gets a nominal 5-minute clock.
@@ -893,6 +911,7 @@ export class LichessBot {
       // Remembered only once the move is in, so a retried move still judges the opponent's reply.
       if (turn.chosen) g.lastChosen = { ply, score: turn.chosen };
       if (turn.reaction) this.react(g, turn.reaction);
+      if (turn.explain) void this.explainBlunder(g, turn.explain, ply + 2);
       if (offerDraw) {
         g.lastDrawOfferPly = ply;
         log.info("lichess", `Trixie offers a draw in game ${g.id}`);
@@ -943,7 +962,11 @@ export class LichessBot {
    * Her move and the opponent's last one, judged from her search (server/lichess/move-judge.ts):
    * a sacrifice, a brilliant move or a blunder. Only for the game on stream.
    */
-  private judgeTurn(g: Game, ply: number, result: SearchResult): { reaction: Judgement | null; chosen?: UciScore } {
+  private judgeTurn(
+    g: Game,
+    ply: number,
+    result: SearchResult,
+  ): { reaction: Judgement | null; chosen?: UciScore; explain?: BlunderToExplain } {
     const lines = result.lines ?? [];
     const best = lines[0];
     if (!best || !g.replay || !g.full) return { reaction: null };
@@ -953,17 +976,74 @@ export class LichessBot {
 
     const own = judgeOwnMove({ fen: g.replay.fen, best, chosen });
     let theirs: Judgement | null = null;
+    let theirFenBefore: string | undefined;
     const theirMove = g.replay.uci.at(-1);
     if (theirMove) {
       try {
-        const fenBefore = replayMoves(g.full.initialFen, g.replay.uci.slice(0, -1).join(" ")).fen;
+        theirFenBefore = replayMoves(g.full.initialFen, g.replay.uci.slice(0, -1).join(" ")).fen;
         const prevChosen = g.lastChosen?.ply === ply - 2 ? g.lastChosen.score : undefined;
-        theirs = judgeOpponentMove({ fenBefore, move: theirMove, bestNow: best, prevChosen });
+        theirs = judgeOpponentMove({ fenBefore: theirFenBefore, move: theirMove, bestNow: best, prevChosen });
       } catch (err) {
         log.warn("lichess", `Could not judge ${g.opponent}'s move: ${errText(err)}`);
       }
     }
-    return { reaction: pickReaction(own, theirs), chosen: chosen.score };
+    const reaction = pickReaction(own, theirs);
+    return { reaction, chosen: chosen.score, explain: this.blunderToExplain(g, ply, result.move ?? undefined, reaction, own, theirFenBefore, theirMove) };
+  }
+
+  /** Which move a blunder reaction is about, so Stockfish can explain it in words. */
+  private blunderToExplain(
+    g: Game,
+    ply: number,
+    ownMove: string | undefined,
+    reaction: Judgement | null,
+    own: Judgement | null,
+    theirFenBefore: string | undefined,
+    theirMove: string | undefined,
+  ): BlunderToExplain | undefined {
+    if (!this.explainer || !reaction || !g.replay || !g.full) return undefined;
+    if (reaction.trigger === "opponent_blunder" && theirFenBefore && theirMove) {
+      return { fenBefore: theirFenBefore, move: theirMove, who: g.opponent };
+    }
+    if (reaction.trigger !== "trixie_blunder") return undefined;
+    // Her move now, or (realised after the opponent's reply) her move before it.
+    const move = reaction === own ? ownMove : g.replay.uci[ply - 2];
+    if (!move) return undefined;
+    if (reaction === own) return { fenBefore: g.replay.fen, move, who: "Trixie" };
+    try {
+      const fenBefore = replayMoves(g.full.initialFen, g.replay.uci.slice(0, ply - 2).join(" ")).fen;
+      return { fenBefore, move, who: "Trixie" };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Asks Stockfish why a move was a blunder and keeps the answer for the overlay chat, released
+   * once the opponent has moved again. Runs after her move is sent, so it never slows her down.
+   * Posted only when Stockfish agrees it was a mistake or a blunder; otherwise just logged.
+   */
+  private async explainBlunder(g: Game, b: BlunderToExplain, afterPly: number) {
+    if (!this.explainer) return;
+    const j = await this.explainer.judge(b.fenBefore, b.move, { live: true });
+    if (!j) return;
+    log.info("lichess", `Stockfish on ${b.who}'s ${j.played}: ${j.classification} (${j.scoreBefore} → ${j.scoreAfter})`);
+    if (j.classification !== "mistake" && j.classification !== "blunder") return;
+    const text = `Engine check (Stockfish): ${j.text}`;
+    if (g.finished) {
+      if (this.featuredId === g.id) trixieSays(text);
+      return;
+    }
+    g.pendingExplain.push({ afterPly, text });
+  }
+
+  /** Posts the explanations whose wait is over (or all of them once the game is over). */
+  private flushExplanations(g: Game, ply: number) {
+    const due = g.pendingExplain.filter((p) => g.finished || ply >= p.afterPly);
+    if (!due.length) return;
+    g.pendingExplain = g.pendingExplain.filter((p) => !due.includes(p));
+    if (this.featuredId !== g.id) return;
+    for (const p of due) trixieSays(p.text);
   }
 
   /** Says the line for a big moment, if she has room for it. */
@@ -988,6 +1068,7 @@ export class LichessBot {
     this.ratingsCache = null;
     setTimeout(() => void this.ratings(), RATINGS_AFTER_GAME_MS).unref();
     if (this.featuredId === g.id) store.patchGame({ status, winner });
+    this.flushExplanations(g, Infinity);
 
     const result = resultFor(status, winner, g.color);
     log.info("lichess", `Game ${g.id} over: ${status}${winner ? `, ${winner} wins` : ""}${result ? ` (Trixie ${result})` : ""}`);

@@ -38,6 +38,12 @@ const schema = z.object({
   /** Patricia Skill_Level: 1–20 play like a human of a set rating (see SKILL_ELO), 21 = full strength. */
   ENGINE_SKILL_LEVEL: z.coerce.number().int().min(1).max(21).default(12),
 
+  /** Stockfish, only for explaining the game in words (!eval, blunder explanations). Optional. */
+  STOCKFISH_PATH: z.string().default("./engine/stockfish.exe"),
+  EXPLAIN_MOVETIME_MS: z.coerce.number().int().min(50).max(5000).default(300),
+  EXPLAIN_THREADS: z.coerce.number().int().min(1).default(1),
+  EXPLAIN_HASH_MB: z.coerce.number().int().min(1).default(16),
+
   /** Google OAuth client (Web application) for reading Trixie's YouTube live chat. */
   YOUTUBE_CLIENT_ID: optional,
   YOUTUBE_CLIENT_SECRET: optional,
@@ -89,6 +95,10 @@ export const skillLabel = (level: number) => (level >= 21 ? "full strength" : `~
 
 export const enginePath = resolve(process.cwd(), config.PATRICIA_PATH);
 export const engineInstalled = existsSync(enginePath);
+
+/** Stockfish for explanations: off (null) when the file isn't there. */
+export const explainerPath = resolve(process.cwd(), config.STOCKFISH_PATH);
+export const explainerInstalled = existsSync(explainerPath);
 
 export const twitchChannel = config.TWITCH_CHANNEL.trim().replace(/^[@#]/, "").toLowerCase();
 export const youtubeRedirectUri = config.YOUTUBE_REDIRECT_URI ?? `http://localhost:${config.PORT}/youtube/callback`;

@@ -2,7 +2,19 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import next from "next";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, QueueRole, ServerToClientEvents } from "../shared/types";
-import { brainChoice, config, dashboardBase, enginePath, isConfigured, twitchChannel, twitchRedirectUri, youtubeRedirectUri } from "./config";
+import {
+  brainChoice,
+  config,
+  dashboardBase,
+  enginePath,
+  explainerInstalled,
+  explainerPath,
+  isConfigured,
+  twitchChannel,
+  twitchRedirectUri,
+  youtubeRedirectUri,
+} from "./config";
+import { StockfishExplainer } from "./engine/explainer";
 import { registerSockets } from "./sockets";
 import { startMusic } from "./music";
 import { startMood } from "./mood";
@@ -76,6 +88,21 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
   destroyUpgrade: false,
 });
 
+// Stockfish beside Patricia, only to explain the game in words (never her moves). Optional.
+const explainer = explainerInstalled
+  ? new StockfishExplainer({
+      path: explainerPath,
+      movetimeMs: config.EXPLAIN_MOVETIME_MS,
+      threads: config.EXPLAIN_THREADS,
+      hashMb: config.EXPLAIN_HASH_MB,
+    })
+  : null;
+/** !eval in words, for the game on stream. */
+const explainEval = async () => {
+  const g = store.state.game;
+  return explainer && g?.fen ? explainer.evalText(g.fen) : null;
+};
+
 // Trixie's chess: Patricia + the Lichess bot. Without a token nothing connects.
 let bot: LichessBot | null = null;
 if (config.LICHESS_TOKEN) {
@@ -89,7 +116,7 @@ if (config.LICHESS_TOKEN) {
         onExit: (code) => bot?.onEngineExit(code),
       })
     : null;
-  bot = new LichessBot(new LichessApi(config.LICHESS_TOKEN), engine);
+  bot = new LichessBot(new LichessApi(config.LICHESS_TOKEN), engine, explainer);
 }
 
 // Twitch: chat, !commands and alerts, signed in as Trixie's own account.
@@ -283,6 +310,7 @@ const twitch = twitchAuth
         join: (chatter, name) => viewerQueue.join(chatter, name),
         leave: (chatter) => viewerQueue.leave(chatter),
         ratings: async () => (bot ? bot.ratings() : null),
+        explainEval,
       },
       (message) => brain.onChat(message),
     )
@@ -306,6 +334,7 @@ const youtube = youtubeAuth
         join: (chatter, name) => viewerQueue.join(chatter, name),
         leave: (chatter) => viewerQueue.leave(chatter),
         ratings: async () => (bot ? bot.ratings() : null),
+        explainEval,
       },
       (message) => brain.onChat(message),
       { minPollMs: config.YOUTUBE_POLL_MIN_SEC * 1000 },
@@ -494,6 +523,7 @@ httpServer.listen(config.PORT, config.HOST, () => {
   log.info("server", `Overlay (OBS Browser Source): ${base}/overlay`);
   log.info("server", `Admin dashboard: ${base}/admin${token}`);
   if (!isConfigured.engine) log.warn("engine", `Patricia not found at ${enginePath}`);
+  log.info("engine", explainerInstalled ? `Explainer: Stockfish at ${explainerPath}` : `Explainer off (no Stockfish at ${explainerPath})`);
   void bot?.start().catch((err: unknown) => log.error("lichess", err instanceof Error ? err.message : String(err)));
   void youtube?.start();
   void twitch?.start();
@@ -503,6 +533,7 @@ httpServer.listen(config.PORT, config.HOST, () => {
 const shutdown = () => {
   log.info("server", "Shutting down");
   void bot?.stop();
+  void explainer?.quit();
   youtube?.stop();
   twitch?.stop();
   viewerQueue.stop();

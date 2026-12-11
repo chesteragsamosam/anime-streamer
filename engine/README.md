@@ -16,3 +16,10 @@ isready
 go movetime 1000
 quit
 ```
+
+## Stockfish (optional, for explanations)
+
+Stockfish only explains the game in words (`!eval`, blunder explanations); Patricia still
+plays every move. Download the Windows build from https://stockfishchess.org/download/ and
+save the `.exe` here as `stockfish.exe` (or set `STOCKFISH_PATH` in `.env`). Without it,
+the explainer is simply off.
