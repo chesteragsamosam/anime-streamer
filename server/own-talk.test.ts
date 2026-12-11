@@ -70,3 +70,30 @@ test("own talk: off says nothing and keeps nothing", () => {
   r.own.tick();
   assert.deepEqual(r.said, []);
 });
+
+test("own talk: an explanation is said as written, even when Gemini writes her talk", () => {
+  const calls: [string, unknown][] = [];
+  let talking = false;
+  let mode: TalkWriter = "brain";
+  const own = new OwnTalk({
+    mode: () => mode,
+    scripted: (line, _source, opts) => calls.push([line.id, opts]),
+    talking: () => talking,
+    urgentPriority: () => 75,
+    now: () => 0,
+  });
+  const line = { ...blunder, id: "explain_g1_13", priority: 80, text: "Ouch. My bishop to a6 was a blunder." };
+  assert.equal(own.say(line, "game", { asWritten: true }), true);
+  assert.deepEqual(calls, [["explain_g1_13", { asWritten: true }]], "not sent to Gemini to write");
+
+  // Like any big moment it waits for her to finish, and keeps how it's said.
+  talking = true;
+  assert.equal(own.say(line, "game", { asWritten: true, brainWritten: true }), true);
+  talking = false;
+  own.tick();
+  assert.deepEqual(calls.at(-1), ["explain_g1_13", { asWritten: true, brainWritten: true }]);
+
+  mode = "off";
+  assert.equal(own.say(line, "game", { asWritten: true }), false, "off is off");
+  assert.equal(calls.length, 2);
+});

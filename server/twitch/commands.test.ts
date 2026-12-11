@@ -98,3 +98,17 @@ test("runCommand routes to the right answer", async () => {
   assert.match((await runCommand("rating", [], viewer, deps))!, /Blitz 1800/);
   assert.match((await runCommand("help", [], viewer, deps))!, /!challenge/);
 });
+
+test("!eval: the Stockfish explainer's reply, else Patricia's number as before", async () => {
+  const base: CommandDeps = {
+    state: () => state({ game: game({ evalCp: 40 }) }),
+    join: async () => "joined",
+    leave: () => "left",
+    ratings: async () => null,
+  };
+  const old = evalText(game({ evalCp: 40 }));
+  assert.equal(await runCommand("eval", [], viewer, base), old);
+  assert.equal(await runCommand("eval", [], viewer, { ...base, explain: async () => "Stockfish at Trixie's last turn (move 7): +0.3, about level." }), "Stockfish at Trixie's last turn (move 7): +0.3, about level.");
+  assert.equal(await runCommand("eval", [], viewer, { ...base, explain: async () => null }), old);
+  assert.equal(await runCommand("eval", [], viewer, { ...base, explain: () => Promise.reject(new Error("engine gone")) }), old);
+});
