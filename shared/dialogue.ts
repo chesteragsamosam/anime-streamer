@@ -920,6 +920,47 @@ export const DIALOGUE_GROUPS: DialogueGroup[] = [
     [213, "amused", "Fianchetto. Their bishop is hiding in the corner, watching everything.", "opponent_fianchetto"],
   ]),
 
+  // ── The start of a game (server/lichess/game-intro.ts) ─────────
+  // Not from the spec docs. Once per game: she greets her opponent by name, then names the
+  // opening. {opponent} and {opening} are filled in on stream (fillLine), so these lines are
+  // voiced when said, never ahead of time. With Gemini writing her talk, it writes its own.
+  group({ id: "greet", title: "Greets her opponent", section: "game", category: "game_reaction", trigger: "game_greeting", priority: 65, cooldownGroup: "game_intro" }, [
+    [1, "excited", "{opponent}! Welcome to the board. I hope you're ready, because I definitely am."],
+    [2, "friendly", "Hi {opponent}! Thanks for playing me. Good luck. You'll need it. Kidding! Mostly."],
+    [3, "teasing", "{opponent}, huh? Nice name. Let's see if your chess is as good as your username."],
+    [4, "confident", "Everyone, say hi to {opponent}! My opponent for this game, and hopefully not my problem."],
+    [5, "playful", "Okay {opponent}, it's you and me now. No pressure. Well, a little pressure."],
+    [6, "curious", "{opponent}. I don't know much about you yet. Give me ten moves."],
+    [7, "sweetly threatening", "Welcome, {opponent}. Make yourself comfortable. It won't last."],
+    [8, "cheerful", "Game on against {opponent}! Chat, you know who to cheer for."],
+  ]),
+  group({ id: "greet_again", title: "Greets an opponent she has played before", section: "game", category: "game_reaction", trigger: "game_greeting_rematch", priority: 65, cooldownGroup: "game_intro" }, [
+    [1, "excited", "{opponent} is back! I remember you. Did you come for revenge?"],
+    [2, "smug", "{opponent} again! We've played before. You know how this goes."],
+    [3, "friendly", "Welcome back, {opponent}! Always nice to see a familiar face across the board."],
+    [4, "teasing", "{opponent}, again? You missed me. Admit it."],
+    [5, "determined", "Another round with {opponent}. I've been thinking about our last game. Have you?"],
+    [6, "playful", "Oh, it's {opponent}! Last time was fun. Let's make this one even better."],
+  ]),
+  group({ id: "greet_engine", title: "Greets the Lichess computer", section: "game", category: "game_reaction", trigger: "game_greeting_engine", priority: 65, cooldownGroup: "game_intro" }, [
+    [1, "confident", "{opponent}! Don't let the small number fool you. Actually, yes, let it fool you."],
+    [2, "playful", "Me against {opponent}. It doesn't get nervous, so I'll be nervous for both of us."],
+    [3, "teasing", "Hello, {opponent}. I hope you're not one of those engines that never blunders."],
+    [4, "determined", "{opponent}. No feelings, no mercy, just moves. Fine. Two can play that game."],
+    [5, "mischievously", "Okay {opponent}, let's see if you can handle a little chaos."],
+    [6, "amused", "Warming up against {opponent}. It never trash talks back, which is honestly a shame."],
+  ]),
+  group({ id: "opening_named", title: "Names the opening", section: "game", category: "game_reaction", trigger: "opening_named", priority: 55, cooldownGroup: "game_intro" }, [
+    [1, "curious", "So it's the {opening}. Interesting choice. Let's see where it goes."],
+    [2, "confident", "The {opening}! I know this one. I think. Mostly."],
+    [3, "playful", "And we're in the {opening}, chat. Write that down, there might be a quiz."],
+    [4, "teasing", "The {opening}, really? Okay. I see you."],
+    [5, "amused", "Ooh, the {opening}. Very fancy. My pieces are already dressed for it."],
+    [6, "instructive", "This is the {opening}. Lots of ideas here, and I plan to find the sneaky ones."],
+    [7, "excited", "The {opening}! I love it when a game gets a proper name early."],
+    [8, "thoughtful", "Hmm, the {opening}. Time to remember everything I ever read about it."],
+  ]),
+
   // ── How she feels, in the silences of a fast game (server/lichess/feeling-talk.ts) ──
   // Not from the spec docs. Short, first person, one group per feeling in shared/feelings.ts
   // (the same feeling the overlay's heart badge on her webcam shows).
@@ -1421,6 +1462,31 @@ export const DIALOGUE: DialogueLine[] = DIALOGUE_GROUPS.flatMap((g) => g.lines);
 const BY_ID = new Map(DIALOGUE.map((l) => [l.id, l]));
 export const dialogueLine = (id: string) => BY_ID.get(id);
 
+/** What a templated line needs filled in on stream: the opponent's name, the opening's. */
+export interface LineFill {
+  opponent?: string;
+  opening?: string;
+}
+
+const SLOT = /\{(opponent|opening)\}/g;
+
+/** A line with {opponent} or {opening} in it: filled in when said, so never voiced ahead of time. */
+export const isTemplateLine = (line: Pick<DialogueLine, "text">) => /\{(opponent|opening)\}/.test(line.text);
+
+/** The line with its slots filled in, or null when one it needs is missing. Other lines come back as they are. */
+export function fillLine(line: DialogueLine, fill: LineFill): DialogueLine | null {
+  let missing = false;
+  const put = (s: string) =>
+    s.replace(SLOT, (_, key: keyof LineFill) => {
+      const value = fill[key]?.replace(/\s+/g, " ").trim();
+      if (!value) missing = true;
+      return value ?? "";
+    });
+  if (!isTemplateLine(line)) return line;
+  const filled: DialogueLine = { ...line, text: put(line.text), ...(line.script ? { script: put(line.script) } : {}) };
+  return missing ? null : filled;
+}
+
 /** What goes to ElevenLabs: the emotion as an audio tag in front of the words. */
 export const dialogueScript = (line: Pick<DialogueLine, "emotion" | "text" | "script">) => line.script ?? `[${line.emotion}] ${line.text}`;
 
@@ -1445,6 +1511,8 @@ export function lineClips<C extends ClipLike>(clips: C[], voiceId: string): Map<
   }
   const out = new Map<string, C>();
   for (const line of DIALOGUE) {
+    // Filled in on stream: a clip made for one opponent isn't this line's.
+    if (isTemplateLine(line)) continue;
     const clip = byLine.get(line.id) ?? byScript.get(dialogueScript(line));
     if (clip) out.set(line.id, clip);
   }

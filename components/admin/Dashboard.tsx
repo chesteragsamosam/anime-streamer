@@ -14,6 +14,7 @@ import { SpeakPanel } from "./prompt";
 import { QuickPanel } from "./quick";
 import { BrainPanel, TalkModesCard } from "./brain";
 import { DiaryPanel, OpponentsCard, StoryCard, ThisStreamCard, useMemoryView, ViewersPanel } from "./memory";
+import { FeedbackPanel } from "./feedback";
 
 const TABS = [
   { id: "live", label: "Live" },
@@ -177,7 +178,7 @@ export function Dashboard() {
   );
 }
 
-/** Her memory: who she knows, her diary, her story, this stream. Loaded only while the tab is open. */
+/** Her memory: who she knows, her diary, her story, this stream, and viewers' !feedback. Loaded only while the tab is open. */
 function MemoryTab({ socket }: { socket: StreamSocket }) {
   const view = useMemoryView(socket);
   return (
@@ -191,6 +192,7 @@ function MemoryTab({ socket }: { socket: StreamSocket }) {
       side={
         <>
           <ThisStreamCard view={view} socket={socket} />
+          <FeedbackPanel socket={socket} />
           <StoryCard view={view} socket={socket} />
           <OpponentsCard view={view} />
         </>

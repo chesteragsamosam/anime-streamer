@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import type { ClientToServerEvents, QueueRole, ServerToClientEvents } from "../shared/types";
 import { brainChoice, config, dashboardBase, enginePath, isConfigured, stockfishPath, twitchChannel, twitchRedirectUri, youtubeRedirectUri } from "./config";
 import { registerSockets } from "./sockets";
+import { FeedbackBox, feedbackReply } from "./feedback";
 import { startMusic } from "./music";
 import { startMood } from "./mood";
 import { IdleTalk, readSituation } from "./idle-talk";
@@ -17,6 +18,7 @@ import { gaveThisStream, queueRole } from "../shared/queue-tags";
 import { store } from "./store";
 import { TwitchAuth } from "./twitch/auth";
 import { TwitchService } from "./twitch/twitch";
+import type { Chatter } from "./twitch/commands";
 import { GoogleAuth } from "./youtube/auth";
 import { YouTubeApi } from "./youtube/api";
 import { QuotaMeter } from "./youtube/quota";
@@ -356,6 +358,14 @@ store.on("chat", countWaiting);
 store.on("spoke", countWaiting);
 setInterval(countWaiting, 5_000).unref();
 
+// !feedback: what viewers think would make her a better streamer, for you to read (Feedback tab).
+const feedback = new FeedbackBox();
+const takeFeedback = (chatter: Chatter, text: string) => {
+  const result = feedback.add(chatter, text);
+  if (result === "saved") log.info("feedback", `${chatter.displayName}: ${text.slice(0, 120)}`);
+  return feedbackReply(result, chatter.displayName);
+};
+
 const twitch = twitchAuth
   ? new TwitchService(
       twitchAuth,
@@ -365,6 +375,7 @@ const twitch = twitchAuth
         leave: (chatter) => viewerQueue.leave(chatter),
         ratings: async () => (bot ? bot.ratings() : null),
         explain: () => explainer.evalReply(),
+        feedback: takeFeedback,
       },
       (message) => brain.onChat(message),
     )
@@ -389,6 +400,7 @@ const youtube = youtubeAuth
         leave: (chatter) => viewerQueue.leave(chatter),
         ratings: async () => (bot ? bot.ratings() : null),
         explain: () => explainer.evalReply(),
+        feedback: takeFeedback,
       },
       (message) => brain.onChat(message),
       { minPollMs: config.YOUTUBE_POLL_MIN_SEC * 1000 },
@@ -408,7 +420,7 @@ const rewriter = new Rewriter({
   culture,
 });
 
-registerSockets(io, { bot, twitch, youtube, viewerQueue, brain, rewriter, memory });
+registerSockets(io, { bot, twitch, youtube, viewerQueue, brain, rewriter, memory, feedback });
 startMusic();
 startMood();
 voice.start();

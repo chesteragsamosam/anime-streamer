@@ -28,6 +28,7 @@ import { MoveCommentator } from "./move-comments";
 import { moveEvents } from "./move-events";
 import { Musings } from "./musings";
 import { FeelingTalk } from "./feeling-talk";
+import { GameIntro } from "./game-intro";
 import { talkStyle, type TalkStyle } from "../../shared/game-talk";
 import { EndLines } from "./game-end";
 import { speechQueue } from "../speech-queue";
@@ -212,6 +213,21 @@ export class LichessBot {
       return said;
     },
   });
+  /** At the start of the game on stream: she greets her opponent by name, then names the opening. */
+  private readonly intro = new GameIntro({
+    // Filler talk (idle talk, how she feels) doesn't hold it up: the game starting cuts it short.
+    quiet: () => {
+      const { speaking, queue } = store.state;
+      return queue.length === 0 && !ownTalk.writing() && (!speaking || speaking.filler === "idle" || speaking.filler === "feeling");
+    },
+    say: (line) => {
+      const filler = this.speakingFiller();
+      const said = ownTalk.say(line, "game");
+      if (said && filler) speechQueue.stop();
+      if (said) log.info("lichess", `Game start (${line.trigger}): “${line.text}”`);
+      return said;
+    },
+  });
   /** In the silences of a fast game, how she feels right now. */
   private readonly feelings = new FeelingTalk({
     gapSec: () => store.state.gameTalk.feelingGapSec,
@@ -313,6 +329,8 @@ export class LichessBot {
   private talkTick() {
     this.publishLobby();
     const now = this.talkNow();
+    // The greeting and the opening come first; how she feels can wait for the next quiet moment.
+    if (this.intro.tick(now?.view ?? null)) return;
     this.musings.tick(now?.style === "think" ? now.view : null);
     this.feelings.tick(now?.style === "moves" ? now.view : null);
   }

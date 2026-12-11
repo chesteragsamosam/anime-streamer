@@ -25,6 +25,8 @@ export interface CommandDeps {
   ratings(): Promise<Ratings | null>;
   /** The Stockfish explainer's !eval reply (server/explain), or null: then Patricia's number, as before. */
   explain?(): Promise<string | null>;
+  /** Saves a viewer's !feedback for you (server/feedback.ts); returns her reply. */
+  feedback?(chatter: Chatter, text: string): string;
 }
 
 const ALIASES: Record<string, string> = {
@@ -41,12 +43,16 @@ const ALIASES: Record<string, string> = {
   score: "record",
   game: "game",
   lichess: "lichess",
+  feedback: "feedback",
+  suggest: "feedback",
+  suggestion: "feedback",
+  idea: "feedback",
   help: "help",
   commands: "help",
 };
 
 export const HELP_TEXT =
-  "Commands: !challenge <lichess name> to play Trixie · !queue · !leave · !game · !eval · !rating · !record · !lichess";
+  "Commands: !challenge <lichess name> to play Trixie · !queue · !leave · !game · !eval · !rating · !record · !lichess · !feedback <idea> to tell Trixie how to stream better";
 
 /** "!Challenge  Foo" → { name: "challenge", args: ["Foo"] }. Unknown commands give null. */
 export function parseCommand(text: string): { name: string; args: string[] } | null {
@@ -61,6 +67,14 @@ export function parseCommand(text: string): { name: string; args: string[] } | n
  * A command answers at most once every `globalMs` for the whole chat, and once
  * every `userMs` per chatter (moderators skip the per-chatter wait).
  */
+/**
+ * Commands with their own gaps. !feedback has no chat-wide gap: two viewers writing at once
+ * must both be heard (server/feedback.ts limits how many each one leaves).
+ */
+const OWN_GAPS: Record<string, { globalMs: number; userMs: number }> = {
+  feedback: { globalMs: 0, userMs: 5_000 },
+};
+
 export class Cooldowns {
   private last = new Map<string, number>();
 
@@ -73,8 +87,9 @@ export class Cooldowns {
   take(command: string, chatter: Chatter, now = Date.now()): boolean {
     const g = `*:${command}`;
     const u = `${chatter.id}:${command}`;
-    if (now - (this.last.get(g) ?? -Infinity) < this.globalMs) return false;
-    if (!chatter.privileged && now - (this.last.get(u) ?? -Infinity) < this.userMs) return false;
+    const gaps = OWN_GAPS[command] ?? { globalMs: this.globalMs, userMs: this.userMs };
+    if (now - (this.last.get(g) ?? -Infinity) < gaps.globalMs) return false;
+    if (!chatter.privileged && now - (this.last.get(u) ?? -Infinity) < gaps.userMs) return false;
     this.last.set(g, now);
     this.last.set(u, now);
     if (this.last.size > 2_000) this.prune(now);
@@ -154,6 +169,8 @@ export async function runCommand(name: string, args: string[], chatter: Chatter,
       return isLive(s.game) && s.game.url ? `Watch on Lichess: ${s.game.url}` : "No game right now. Type !challenge <lichess name> to play Trixie!";
     case "lichess":
       return s.bot.account ? `Trixie on Lichess: https://lichess.org/@/${s.bot.account}` : "Trixie isn't on Lichess right now.";
+    case "feedback":
+      return deps.feedback ? deps.feedback(chatter, args.join(" ")) : null;
     default:
       return null;
   }

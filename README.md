@@ -97,6 +97,17 @@ Start `pnpm dev` and open the dashboard.
   - **Resign:** when she's down 8 pawns or more (or faces a forced mate) for 4 moves in a
     row, but never while the opponent has under 15 seconds left.
 
+**The start of a game** (`server/lichess/game-intro.ts`): at the first quiet moment she greets
+her opponent out loud by name (as a person would say it: "Pawn_Storm" → "Pawn Storm"), with a
+"welcome back" for someone she has played before and its own greeting for the Lichess computer.
+Once each side has made three moves, she names the opening (its family: "Caro-Kann Defense", not every variation);
+her two favorite gambits keep their own lines. Each once per game, only in the first moves.
+With her own talk set to Gemini, Gemini writes these (it knows the opponent's name, bio and the
+opening); otherwise, or when Gemini is off or out of requests, the library lines in Lines →
+Game reactions are said with the name and opening filled in. Those can't be voiced ahead of
+time, so each new one costs ElevenLabs characters once (a name or opening she has said before
+replays free) and, with No paid calls on, plays silently with subtitles.
+
 The `.env` values `ACCEPT_SPEEDS`, `ACCEPT_RATED`, `ACCEPT_CASUAL` and `ENGINE_SKILL_LEVEL`
 only fill in these settings until you first press Save. The W/L/D count
 is for the current session. If the server restarts mid-game, she picks the game back up.
@@ -244,6 +255,11 @@ What it does:
 - **Commands** (3 s cooldown per command, 15 s per viewer; mods skip the per-viewer wait):
   `!challenge <lichess name>` (also `!play`, `!join`), `!leave`, `!queue`, `!game`,
   `!eval`, `!rating`, `!record`, `!lichess`, `!help`.
+- **`!feedback <idea>`** (also `!suggest`, `!idea`): viewers tell you how Trixie could be a
+  better streamer. It's saved to `data/feedback.json` and listed under **Memory → Viewer
+  feedback**, where you can mark items done, delete them, or copy the new ones. Only you see
+  it: it never goes into her prompts, and her overlay reply thanks them without repeating
+  what they wrote. Up to 3 per viewer an hour (mods: no limit), no chat-wide cooldown.
 
 **Viewer queue** (dashboard): viewers join with `!challenge <lichess name>`; the name is
 checked on Lichess first, and one entry per viewer. **Challenge next** (or the

@@ -3,6 +3,7 @@
 import type { SpeechAlignment } from "./lipsync";
 import type { MusicView } from "./music";
 import type { KnowledgeKey, MemoryEdit, MemoryEndResult, MemoryView, SupportEvent } from "./memory";
+import type { FeedbackEdit, FeedbackEntry } from "./feedback";
 import type { VoiceClip, VoiceUsage } from "./voice";
 import type { QuickAction, QuickResult } from "./quick";
 
@@ -711,6 +712,8 @@ export interface ServerToClientEvents {
   voiceLibrary: (clips: VoiceClip[]) => void;
   /** Her memory, for the Memory tab (admin sockets that asked with admin:memoryWatch). */
   memory: (view: MemoryView) => void;
+  /** Viewers' !feedback, newest first (admin sockets that asked with admin:feedbackWatch). */
+  feedback: (entries: FeedbackEntry[]) => void;
 }
 
 export interface ClientToServerEvents {
@@ -757,6 +760,9 @@ export interface ClientToServerEvents {
   /** "End stream & remember": she writes the diary entry and today's games start over. */
   "admin:memoryEnd": (ack: (result: MemoryEndResult) => void) => void;
   "admin:memoryEdit": (edit: MemoryEdit) => void;
+  /** The Feedback tab is open (true) or closed: its socket gets `feedback` updates while open. */
+  "admin:feedbackWatch": (on: boolean) => void;
+  "admin:feedbackEdit": (edit: FeedbackEdit) => void;
   "admin:announcement": (patch: Partial<Announcement>) => void;
   "admin:music": (patch: Partial<Pick<MusicView, "on" | "volume" | "pick" | "sfx">>) => void;
   /** Voice a line into the library without playing it on stream. */

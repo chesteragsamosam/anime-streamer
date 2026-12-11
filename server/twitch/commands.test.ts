@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GameView, StreamState } from "../../shared/types";
-import { Cooldowns, evalText, parseCommand, queueText, ratingText, recordText, runCommand, type Chatter, type CommandDeps } from "./commands";
+import { Cooldowns, evalText, HELP_TEXT, parseCommand, queueText, ratingText, recordText, runCommand, type Chatter, type CommandDeps } from "./commands";
 
 const viewer: Chatter = { id: "1", login: "pawnstorm", displayName: "PawnStorm", privileged: false };
 const mod: Chatter = { id: "2", login: "modder", displayName: "Modder", privileged: true };
@@ -111,4 +111,26 @@ test("!eval: the Stockfish explainer's reply, else Patricia's number as before",
   assert.equal(await runCommand("eval", [], viewer, { ...base, explain: async () => "Stockfish at Trixie's last turn (move 7): +0.3, about level." }), "Stockfish at Trixie's last turn (move 7): +0.3, about level.");
   assert.equal(await runCommand("eval", [], viewer, { ...base, explain: async () => null }), old);
   assert.equal(await runCommand("eval", [], viewer, { ...base, explain: () => Promise.reject(new Error("engine gone")) }), old);
+});
+
+test("!feedback: aliases, the whole message, and quiet when nobody takes it", async () => {
+  assert.deepEqual(parseCommand("!feedback talk  more about openings"), { name: "feedback", args: ["talk", "more", "about", "openings"] });
+  assert.equal(parseCommand("!suggest x")?.name, "feedback");
+  assert.equal(parseCommand("!idea x")?.name, "feedback");
+  assert.match(HELP_TEXT, /!feedback/);
+  const base: CommandDeps = { state: () => state(), join: async () => "joined", leave: () => "left", ratings: async () => null };
+  const got: string[] = [];
+  const deps: CommandDeps = { ...base, feedback: (c, text) => (got.push(`${c.login}: ${text}`), "thanks") };
+  assert.equal(await runCommand("feedback", ["talk", "more", "about", "openings"], viewer, deps), "thanks");
+  assert.deepEqual(got, ["pawnstorm: talk more about openings"]);
+  assert.equal(await runCommand("feedback", ["hi"], viewer, base), null);
+});
+
+test("cooldowns: !feedback has no chat-wide gap, only a short one per viewer", () => {
+  const cd = new Cooldowns(3_000, 15_000);
+  const other: Chatter = { id: "3", login: "other", displayName: "Other", privileged: false };
+  assert.equal(cd.take("feedback", viewer, 0), true);
+  assert.equal(cd.take("feedback", other, 100), true, "another viewer right after is still heard");
+  assert.equal(cd.take("feedback", viewer, 2_000), false);
+  assert.equal(cd.take("feedback", viewer, 5_000), true);
 });
