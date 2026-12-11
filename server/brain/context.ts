@@ -64,7 +64,7 @@ const pieces = (n: number, k: Piece) => `${NUMBER_WORDS[n] ?? n} extra ${PIECE_W
 /**
  * The material on the board from her side, in chess words ("she is up 2 points: she has an extra
  * rook, they have an extra knight"), and how it squares with the position. The position is judged
- * from her engine's score but said in words only: she never quotes an evaluation (persona.md).
+ * from her engine's score but said in words only: engine numbers are never said out loud (persona.md, fair play).
  */
 export function describeMaterial(game: GameView): string[] {
   const board = game.fen.split(" ")[0] ?? "";
@@ -157,7 +157,7 @@ export function describeGame(game: GameView, nowMs: number): string[] {
   if (game.opening && /Smith-Morra|Alien Gambit/.test(game.opening.name)) lines.push("This is one of her favorite openings.");
   if (game.moves.length) lines.push(`Last moves: ${game.moves.slice(-6).join(" ")}.`);
   const words = FEELING_WORDS[feel.key];
-  // How it's going, in words only: no engine numbers, so she never quotes an evaluation (persona.md).
+  // How it's going, in words only: no engine numbers out loud (persona.md, fair play).
   if (words) lines.push(words);
   lines.push(...describeMaterial(game));
   lines.push(...describePieces(game));
