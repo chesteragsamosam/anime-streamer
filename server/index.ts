@@ -302,6 +302,8 @@ const explainer = new Explainer({
   settings: () => store.state.explain,
   patriciaBusy: () => store.state.bot.thinking,
   speak: (req) => sayExplained(req),
+  talking: () => ownTalk.busy(),
+  showReview: (view) => store.setReview(view),
   rephrase: (spoken) => rephraser.rephrase(spoken),
   canRephrase: () => store.state.brain.settings.ownTalk === "brain" && rephraser.ready(),
   service: (s) => store.setService("stockfish", s),

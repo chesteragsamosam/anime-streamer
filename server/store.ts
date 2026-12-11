@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import type {
+  ReviewView,
   BotView,
   BrainView,
   ChatMessage,
@@ -58,6 +59,7 @@ class Store extends EventEmitter {
   state: StreamState = {
     services: initialServices(),
     game: null,
+    review: null,
     bot: {
       mode: config.ACCEPT_ON_START ? "auto" : "off",
       settings: defaultSettings(),
@@ -330,6 +332,12 @@ class Store extends EventEmitter {
   setGameTalk(patch: unknown) {
     this.state.gameTalk = mergeGameTalk(this.state.gameTalk, patch);
     this.saveStreamSettings();
+    this.changed();
+  }
+
+  /** Her after-game review on the board (server/explain): a position from the game, or null for the game itself. */
+  setReview(review: ReviewView | null) {
+    this.state.review = review;
     this.changed();
   }
 

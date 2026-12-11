@@ -57,6 +57,8 @@ const GAME_IDLE_MS = 60_000;
 const ACCEPT_HOLD_MS = 30_000;
 /** After a game she finishes talking before the next one; but never waits longer than this. */
 const WRAP_UP_MAX_MS = 120_000;
+/** The longest the next game waits for her after-game review on the board (every important moment). */
+const REVIEW_WAIT_MAX_MS = 600_000;
 /** How often to check whether she's done talking. */
 const WRAP_UP_POLL_MS = 500;
 const MOVE_RETRIES = 4;
@@ -183,9 +185,9 @@ export class LichessBot {
   }
 
   /** The Stockfish explainer (server/explain), when it's on: it says blunders once they're punished. */
-  private explainer: { ownsBlunders(): boolean } | null = null;
+  private explainer: { ownsBlunders(): boolean; reviewing?(): boolean } | null = null;
 
-  useExplainer(explainer: { ownsBlunders(): boolean } | null) {
+  useExplainer(explainer: { ownsBlunders(): boolean; reviewing?(): boolean } | null) {
     this.explainer = explainer;
   }
   private searches = 0;
@@ -479,7 +481,11 @@ export class LichessBot {
    * comment): the next game waits until she's done (at most WRAP_UP_MAX_MS after the game).
    */
   private get wrappingUp() {
-    if (!this.lastGameEnd || Date.now() - this.lastGameEnd > WRAP_UP_MAX_MS) return false;
+    if (!this.lastGameEnd) return false;
+    const since = Date.now() - this.lastGameEnd;
+    // Her review of the game on the board (server/explain) goes to the end first, within reason.
+    if (since <= REVIEW_WAIT_MAX_MS && (this.explainer?.reviewing?.() ?? false)) return true;
+    if (since > WRAP_UP_MAX_MS) return false;
     // Her ending, library or Gemini-written (being written, waiting or being said).
     return speechQueue.isBusyWith("game") || speechQueue.isBusyWith("brain") || ownTalk.writing();
   }

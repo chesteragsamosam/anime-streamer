@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Chess } from "chess.js";
-import type { ExplainSettings, GameView, ServiceStatus, StreamState } from "../../shared/types";
+import type { ExplainSettings, GameView, ReviewView, ServiceStatus, StreamState } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
 import { defaultExplain } from "../stream-settings";
 import { Explainer, terminalAnalysis, type ExplainerDeps, type SpeakRequest } from "./explainer";
@@ -246,15 +246,18 @@ test("checkmate and stalemate are scored without the engine", () => {
   assert.equal(terminalAnalysis(fenAfter(["e4"])), null);
 });
 
-test("after the game she reviews it out loud, once, when she's quiet", async () => {
-  let now = 0;
-  let quiet = false;
+/** A finished game (7.Ba6?? bxa6, she resigns) and her review, with a clock, her voice and the board under test control. */
+async function reviewSetup() {
+  const clock = { now: 0, quiet: false, talking: false };
   const lines: SpeakRequest[] = [];
+  const boards: (ReviewView | null)[] = [];
   const s = setup(blunderEngine(), {
     extra: {
-      now: () => now,
+      now: () => clock.now,
+      talking: () => clock.talking,
+      showReview: (v) => boards.push(v),
       speak: (req) => {
-        if (!quiet) return false;
+        if (!clock.quiet) return false;
         lines.push(req);
         return true;
       },
@@ -264,23 +267,106 @@ test("after the game she reviews it out loud, once, when she's quiet", async () 
   s.game.status = "resign";
   s.game.winner = "black";
   await settle(s.explainer);
+  /** Time passes; the explainer looks again (it does every second on stream). */
+  const wait = async (ms: number) => {
+    clock.now += ms;
+    await settle(s.explainer);
+  };
+  return { ...s, clock, lines, boards, wait };
+}
+
+test("after the game she reviews it on the board, moment by moment, when she's quiet", async () => {
+  const { clock, lines, boards, wait, explainer } = await reviewSetup();
+  assert.equal(explainer.reviewing(), true, "the next game waits for the review");
   assert.equal(lines.length, 0, "not straight away: her game-end line first");
-  now += 7_000;
-  await settle(s.explainer);
+  await wait(7_000);
   assert.equal(lines.length, 0, "she's still talking");
-  quiet = true;
-  now += 3_000;
-  await settle(s.explainer);
+  assert.equal(boards.length, 0);
+
+  // The intro, on the final position.
+  clock.quiet = true;
+  await wait(3_000);
   assert.equal(lines.length, 1);
   assert.equal(lines[0].kind, "review");
-  assert.equal(lines[0].id, "review_g1");
-  assert.equal(
-    lines[0].text,
-    "Time to learn from that game. My worst move was bishop to a6: it left my bishop on a6 hanging. Knight to d2 was better. And my opponent played it clean, respect.",
-  );
-  now += 10_000;
-  await settle(s.explainer);
-  assert.equal(lines.length, 1, "once");
+  assert.equal(lines[0].id, "review_g1_0");
+  assert.equal(lines[0].text, "Time to learn from that game. I found one moment worth a look. Let's go from the start.");
+  assert.equal(boards.length, 1);
+  assert.equal(boards[0]?.fen, fenAfter([...ITALIAN, "Ba6", "bxa6", "Bg5"]));
+
+  // The moment stays up while she talks, and a little after.
+  clock.talking = true;
+  await wait(10_000);
+  assert.equal(lines.length, 1, "she's still saying it");
+  clock.talking = false;
+  await wait(1_000);
+  assert.equal(lines.length, 1, "a short pause after she's done");
+  await wait(2_000);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1].text, "Move 7, my bishop to a6. A blunder: it left my bishop on a6 hanging. Knight to d2 was better.");
+  assert.deepEqual(boards[1], {
+    gameId: "g1",
+    fen: fenAfter(ITALIAN),
+    arrows: [
+      { from: "c4", to: "a6", color: "red" },
+      { from: "b1", to: "d2", color: "green" },
+    ],
+    marks: ["a6"],
+    title: "Review · 7.Ba6?? · Trixie · 1 of 1",
+  });
+
+  // Never heard (her line went missing, or waits for approval): the board moves on after a while.
+  await wait(30_000);
+  assert.equal(lines.length, 2);
+  await wait(16_000);
+  assert.equal(lines.length, 3);
+  assert.equal(lines[2].text, "And that's the review. Lesson learned!");
+  assert.equal(boards.length, 3);
+
+  // Done: the board goes back to the game, and the bot may start the next one.
+  clock.talking = true;
+  await wait(2_000);
+  clock.talking = false;
+  await wait(1_000);
+  assert.equal(boards.length, 3, "the last line still on");
+  await wait(2_000);
+  assert.equal(boards.at(-1), null);
+  assert.equal(explainer.reviewing(), false);
+  await wait(60_000);
+  assert.equal(lines.length, 3, "once");
+});
+
+test("a new game cuts the review short and gives the board back", async () => {
+  const { clock, lines, boards, wait, explainer, game, play } = await reviewSetup();
+  clock.quiet = true;
+  await wait(10_000);
+  assert.equal(lines.length, 1);
+  assert.equal(boards.length, 1);
+  game.id = "g2";
+  game.status = "started";
+  game.winner = undefined;
+  await play(["e4"]);
+  assert.equal(boards.at(-1), null);
+  assert.equal(explainer.reviewing(), false);
+  await wait(60_000);
+  assert.equal(lines.filter((l) => l.kind === "review").length, 1);
+});
+
+test("the review starts only while the game is news, but then runs to the end", async () => {
+  const late = await reviewSetup();
+  await late.wait(121_000);
+  late.clock.quiet = true;
+  await late.wait(1_000);
+  assert.equal(late.lines.length, 0, "too late to start");
+  assert.equal(late.explainer.reviewing(), false);
+
+  const slow = await reviewSetup();
+  slow.clock.quiet = true;
+  await slow.wait(110_000);
+  assert.equal(slow.lines.length, 1);
+  await slow.wait(50_000);
+  assert.equal(slow.lines.length, 2, "past two minutes, still going");
+  await slow.wait(50_000);
+  assert.equal(slow.lines.length, 3);
 });
 
 test("no review when it's switched off, for an aborted or very short game, or a game not seen live", async () => {

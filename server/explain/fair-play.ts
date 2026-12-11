@@ -73,7 +73,7 @@ const LINK = /(?:https?:\/\/|www\.|\b[\w-]+\.(?:com|org|net|tv|gg|io|co|ly)\b)/i
  * the allowed moves and squares, no other numbers, no engine talk, no advice, no links.
  * Returns why it's refused, or null.
  */
-export function rephraseProblem(text: string, allow: { san: readonly string[]; squares: readonly string[] }): string | null {
+export function rephraseProblem(text: string, allow: { san: readonly string[]; squares: readonly string[]; numbers?: readonly number[] }): string | null {
   if (!text.trim()) return "nothing to say";
   if (text.length > 400) return "too long";
   if (LINK.test(text)) return "has a link";
@@ -92,7 +92,9 @@ export function rephraseProblem(text: string, allow: { san: readonly string[]; s
   for (const m of text.matchAll(SAN)) rest = rest.replace(m[0], " ");
   // Audio tags are delivery, not facts.
   rest = rest.replace(/\[[^\]]*\]/g, " ");
-  if (/\d/.test(rest)) return "has a number that isn't in the facts";
+  // The move numbers the facts are about (her review: "Move 7, ...").
+  const numbers = new Set((allow.numbers ?? []).map(String));
+  for (const m of rest.matchAll(/\d+/g)) if (!numbers.has(m[0])) return "has a number that isn't in the facts";
   for (const re of ADVICE) if (re.test(text)) return "sounds like advice on what to play";
   return null;
 }

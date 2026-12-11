@@ -1,5 +1,5 @@
-import type { PieceSymbol } from "chess.js";
-import type { Emotion } from "../../shared/types";
+import { Chess, type PieceSymbol } from "chess.js";
+import type { BoardArrow, Emotion, ReviewView } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
 import { PIECE_NAME, moveWords, piecesWords, type LossFacts } from "./features";
 import { positionalSquares, positionalWords, type Positional } from "./positional";
@@ -44,8 +44,8 @@ export interface Spoken {
   emotion: Emotion;
   /** The facts in plain sentences, for Gemini to put in her voice. */
   facts: string[];
-  /** Moves (SAN) and squares the line may name: everything else is off limits. */
-  allow: { san: string[]; squares: string[] };
+  /** Moves (SAN), squares and move numbers the line may name: everything else is off limits. */
+  allow: { san: string[]; squares: string[]; numbers?: number[] };
 }
 
 const OWN_OPENERS = ["Ugh.", "Ouch.", "Oops."];
@@ -198,24 +198,17 @@ export function evalReplyText(i: EvalReplyInput): string {
 
 const capFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** What the after-game review is built from (explainer.ts picks the moves). */
-export interface ReviewInput {
-  /** How the game went for Trixie. */
-  result: "win" | "loss" | "draw";
-  /** Her costliest mistake or blunder, if any. */
-  mine: Story | null;
-  /** Her opponent's costliest one, if any. */
-  theirs: Story | null;
-  /** Picks the opener (the game's length works: same game, same line). */
-  seed: number;
-}
-
-const REVIEW_OPENERS: Record<ReviewInput["result"], string[]> = {
+const REVIEW_OPENERS: Record<GameResult, string[]> = {
   win: ["Quick review of that win!", "Let's look back at that one!"],
   loss: ["Okay, let's review that one.", "Time to learn from that game."],
   draw: ["Quick review of that draw.", "Let's look back at that one."],
 };
-const REVIEW_VOICE: Record<ReviewInput["result"], [string, Emotion]> = {
+const REVIEW_CLOSERS: Record<GameResult, string> = {
+  win: "And that's the review. GG!",
+  loss: "And that's the review. Lesson learned!",
+  draw: "And that's the review!",
+};
+const REVIEW_VOICE: Record<GameResult, [string, Emotion]> = {
   win: ["cheerfully", "happy"],
   loss: ["thoughtfully", "thinking"],
   draw: ["curious", "thinking"],
@@ -239,49 +232,127 @@ function reviewWhy(s: Story, own: boolean): string | null {
 
 const aVerdict = (v: Verdict) => (v === "inaccuracy" ? "an inaccuracy" : `a ${v}`);
 
-/**
- * Her review of a finished game, said out loud: her worst move and what was better, and her
- * opponent's biggest slip. After the game everything is fair (fair-play.ts), so better moves
- * may be named; still no engine numbers out loud (persona.md).
- */
-export function spokenReview(i: ReviewInput): Spoken {
-  const openers = REVIEW_OPENERS[i.result];
-  const parts = [openers[i.seed % openers.length]!];
-  const facts = [`The game just ended: you ${i.result === "win" ? "won" : i.result === "loss" ? "lost" : "drew"}.`];
-  const san: string[] = [];
-  const squares: string[] = [];
-  const note = (s: Story, alt?: string) => {
-    san.push(s.san, ...(alt ? [alt] : []));
-    squares.push(...squaresIn(s.san), ...squaresIn(alt ?? ""), ...(s.facts ? [s.facts.victim.square] : []), ...(s.positional ? positionalSquares(s.positional) : []));
-  };
+type GameResult = "win" | "loss" | "draw";
 
-  if (!i.mine && !i.theirs) {
-    parts.push("No real mistakes from either of us. Clean game!");
-    facts.push("Neither you nor your opponent made a real mistake.");
-  } else {
-    if (i.mine) {
-      const why = reviewWhy(i.mine, true);
-      const better = i.mine.better ? ` ${capFirst(moveWords(i.mine.better.san))} was better.` : "";
-      parts.push(`My worst move was ${moveWords(i.mine.san)}${why ? `: ${why}` : `, ${aVerdict(i.mine.verdict)}`}.${better}`);
-      facts.push(
-        `Your worst move was ${i.mine.san} (${moveWords(i.mine.san)}), ${aVerdict(i.mine.verdict)}${why ? `: ${why.replace(/\bmy\b/g, "your")}` : ""}.` +
-          (i.mine.better ? ` Better was ${i.mine.better.san} (${moveWords(i.mine.better.san)}).` : ""),
-      );
-      note(i.mine, i.mine.better?.san);
-    } else {
-      parts.push("I didn't make a single real mistake.");
-      facts.push("You made no real mistakes.");
-    }
-    if (i.theirs) {
-      const why = reviewWhy(i.theirs, false);
-      parts.push(`Their biggest slip was ${moveWords(i.theirs.san)}${why ? `: ${why}` : `, ${aVerdict(i.theirs.verdict)}`}.`);
-      facts.push(`Your opponent's biggest mistake was ${i.theirs.san} (${moveWords(i.theirs.san)}), ${aVerdict(i.theirs.verdict)}${why ? `: ${why}` : ""}.`);
-      note(i.theirs);
-    } else {
-      parts.push("And my opponent played it clean, respect.");
-      facts.push("Your opponent made no real mistakes.");
-    }
+/** One important moment of the game, for the review. */
+export interface ReviewMoment {
+  story: Story;
+  /** The position before the move, and the move (UCI); Stockfish's better move (UCI), if any. */
+  fenBefore: string;
+  played: string;
+  better?: string;
+}
+
+export interface ReviewInput {
+  gameId: string;
+  /** How the game went for Trixie. */
+  result: GameResult;
+  /** Every important moment (mistakes and blunders, both sides), in game order. */
+  moments: ReviewMoment[];
+  names: Names;
+  /** The final position and last move: where the review starts and ends. */
+  finalFen: string;
+  finalLastMove?: string;
+  /** Picks the wording (the game's length works: same game, same lines). */
+  seed: number;
+}
+
+/** One step of the review: what the board shows while she says the line. */
+export interface ReviewStep {
+  spoken: Spoken;
+  board: ReviewView;
+}
+
+const COUNT_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
+/** The square of `side`'s king in `fen`. */
+function kingOn(fen: string, side: Side): string | undefined {
+  try {
+    const color = side === "white" ? "w" : "b";
+    for (const row of new Chess(fen).board()) for (const p of row) if (p?.type === "k" && p.color === color) return p.square;
+  } catch {
+    // no board, no ring
   }
+  return undefined;
+}
+
+/**
+ * Her review of a finished game, step by step on the board: an opening line on the final position,
+ * then every important moment from the start of the game (the position before the move, the move
+ * played in red, the better move in green, the square that mattered ringed, while she says what
+ * happened), then a closing line. After the game everything is fair (fair-play.ts); still no
+ * engine numbers out loud (persona.md).
+ */
+export function reviewSteps(i: ReviewInput): ReviewStep[] {
   const [voice, emotion] = REVIEW_VOICE[i.result];
-  return { text: parts.join(" "), voice, emotion, facts, allow: { san: [...new Set(san)], squares: [...new Set(squares)] } };
+  const n = i.moments.length;
+  const finalBoard = (title: string): ReviewView => ({ gameId: i.gameId, fen: i.finalFen, lastMove: i.finalLastMove, arrows: [], marks: [], title });
+  const plain = (text: string, facts: string[], san: string[] = [], squares: string[] = [], numbers: number[] = []): Spoken => ({
+    text,
+    voice,
+    emotion,
+    facts,
+    allow: { san: [...new Set(san)], squares: [...new Set(squares)], ...(numbers.length ? { numbers } : {}) },
+  });
+  const result = i.result === "win" ? "won" : i.result === "loss" ? "lost" : "drew";
+  const openers = REVIEW_OPENERS[i.result];
+  const opener = openers[i.seed % openers.length]!;
+
+  if (n === 0) {
+    return [
+      {
+        spoken: plain(`${opener} No real mistakes from either of us. Clean game!`, [`The game just ended: you ${result}.`, "Neither you nor your opponent made a real mistake."]),
+        board: finalBoard("Review · clean game"),
+      },
+    ];
+  }
+
+  const steps: ReviewStep[] = [
+    {
+      spoken: plain(
+        `${opener} I found ${COUNT_WORDS[n] ?? "lots of"} ${n === 1 ? "moment" : "moments"} worth a look. Let's go from the start.`,
+        [`The game just ended: you ${result}.`, `You'll go through ${COUNT_WORDS[n] ?? "many"} important ${n === 1 ? "moment" : "moments"} of it, from the start.`],
+      ),
+      board: finalBoard("Review"),
+    },
+  ];
+  i.moments.forEach((m, k) => {
+    const s = m.story;
+    const own = s.trixie;
+    const why = reviewWhy(s, own);
+    const moveNo = Number(m.fenBefore.split(" ")[5]) || 1;
+    const verdict = aVerdict(s.verdict);
+    const better = s.better ? `${capFirst(moveWords(s.better.san))} was better.` : "";
+    const text = `Move ${moveNo}, ${own ? "my" : "their"} ${moveWords(s.san)}. ${capFirst(verdict)}${why ? `: ${why}` : ""}.${better ? ` ${better}` : ""}`;
+    const marks: string[] = [];
+    if (s.facts && s.facts.lost.includes(s.facts.victim.piece) && !(s.missed && s.missed.gain > s.facts.net)) marks.push(s.facts.victim.square);
+    if (s.allowsMate) {
+      // The king that got mated (or would have been).
+      const king = kingOn(m.fenBefore, s.mover);
+      if (king) marks.push(king);
+    } else if (!s.facts && s.positional) {
+      marks.push(...positionalSquares(s.positional));
+      const king = s.positional.kind === "king" || (s.positional.kind === "battery" && !s.positional.file) ? kingOn(m.fenBefore, s.mover) : undefined;
+      if (king) marks.push(king);
+    }
+    const arrows: BoardArrow[] = [{ from: m.played.slice(0, 2), to: m.played.slice(2, 4), color: "red" }];
+    if (m.better) arrows.push({ from: m.better.slice(0, 2), to: m.better.slice(2, 4), color: "green" });
+    const who = own ? "Trixie" : s.mover === "white" ? i.names.white : i.names.black;
+    const facts = [
+      `Move ${moveNo}: ${own ? "your" : "your opponent's"} ${s.san} (${moveWords(s.san)}) was ${verdict}${why ? `: ${own ? why.replace(/\bmy\b/g, "your") : why.replace(/\bme\b/g, "you")}` : ""}.`,
+      ...(s.better ? [`Better was ${s.better.san} (${moveWords(s.better.san)}).`] : []),
+    ];
+    steps.push({
+      spoken: plain(text, facts, [s.san, ...(s.better ? [s.better.san] : [])], [...squaresIn(s.san), ...squaresIn(s.better?.san ?? ""), ...marks], [moveNo]),
+      board: {
+        gameId: i.gameId,
+        fen: m.fenBefore,
+        arrows,
+        marks,
+        title: `Review · ${s.numbered}${s.verdict === "blunder" ? "??" : "?"} · ${who} · ${k + 1} of ${n}`,
+      },
+    });
+  });
+  steps.push({ spoken: plain(REVIEW_CLOSERS[i.result], ["That was the last moment of the review."]), board: finalBoard("Review") });
+  return steps;
 }

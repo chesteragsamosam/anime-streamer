@@ -81,9 +81,17 @@ const explainer = new Explainer({
     said.push(req);
     return true;
   },
+  showReview: (view) => {
+    if (!view) return void console.log("  [board: back to the game]");
+    const arrows = view.arrows.map((a) => `${a.color} ${a.from}→${a.to}`).join(", ");
+    console.log(`  [board: ${view.title} · ${view.fen}${arrows ? ` · arrows: ${arrows}` : ""}${view.marks.length ? ` · ringed: ${view.marks.join(", ")}` : ""}]`);
+  },
+  // The review's pauses pass at once here (`skip`).
+  now: () => Date.now() + skip,
   service: () => {},
   log: { info: (m) => showLog && console.log(`    (log) ${m}`), warn: (m) => console.warn(`    (warn) ${m}`) },
 });
+let skip = 0;
 
 // Board banter (no Stockfish), as on stream; each move counts as 30 seconds of game time.
 let gameTime = 0;
@@ -135,11 +143,13 @@ const lastMover = board.turn() === "w" ? "black" : "white";
 if (view.status !== "draw") view.winner = lastMover;
 await settle();
 console.log(`\nAfter the game, !eval → ${(await explainer.evalReply(5_000)) ?? "(old reply)"}`);
-// Her review comes a few seconds after the end, once every position is analysed.
-const ended = Date.now();
-while (!said.some((l) => l.kind === "review") && Date.now() - ended < 20_000) {
-  await new Promise((r) => setTimeout(r, 250));
-  explainer.sync();
+// Her review comes a few seconds after the end, once every position is analysed: each moment on
+// the board while she says it (here the waiting is skipped).
+console.log("\nHer review:");
+for (let i = 0; i < 400 && explainer.reviewing(); i++) {
+  await settle();
+  for (const line of said.splice(0)) console.log(`    ${line.kind === "review" ? "Trixie says" : "Also said"}: [${line.voice}] ${line.text}`);
+  skip += 2_000;
 }
-for (const line of said.splice(0)) console.log(`${line.kind === "review" ? "Her review" : "Trixie says"}: [${line.voice}] ${line.text}`);
+for (const line of said.splice(0)) console.log(`    Trixie says: [${line.voice}] ${line.text}`);
 await engine.quit();

@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
-import type { Emotion, ExplainSettings, GameView, ServiceStatus, StreamState } from "../../shared/types";
+import type { Emotion, ExplainSettings, GameView, ReviewView, ServiceStatus, StreamState } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
-import { evalReplyText, spokenReview, spokenStory, storyText, type Names, type ReviewInput, type Spoken, type Story } from "./explain";
+import { evalReplyText, reviewSteps, spokenStory, storyText, type Names, type ReviewInput, type ReviewMoment, type Spoken, type Story } from "./explain";
 import { lossFacts, materialWords, missedGain, numbered, settledAt, walk } from "./features";
 import { moverOf, settledPosition } from "./fair-play";
 import { positionalReason } from "./positional";
@@ -29,8 +29,14 @@ const REVIEW_MIN_PLIES = 6;
 const REVIEW_DELAY_MS = 6_000;
 /** …tried again this often while she's talking… */
 const REVIEW_RETRY_MS = 3_000;
-/** …and given up this long after the end (old news, or the next game is near). */
+/** …and given up if it can't start this long after the end (old news). */
 const REVIEW_GIVE_UP_MS = 120_000;
+/** Each moment of the review stays on the board at least this long… */
+const STEP_MIN_MS = 4_000;
+/** …and this long after she's done saying it, so the audience can look… */
+const STEP_PAUSE_MS = 1_500;
+/** …but no longer than this, whatever happens to her line (not said, waiting for approval). */
+const STEP_MAX_MS = 45_000;
 
 export interface SpeakRequest {
   /** Stable id for the moment: one line per punished blunder. */
@@ -59,6 +65,10 @@ export interface ExplainerDeps {
   patriciaBusy(): boolean;
   /** Says the line as written (her own talk, paced like a big game moment). False when it won't be said. */
   speak(line: SpeakRequest): boolean;
+  /** She's talking (or a line of hers is being written): the review's next moment waits for her. */
+  talking?: () => boolean;
+  /** Puts a position from the review on the stream's board (arrows, ringed squares); null: back to the game. */
+  showReview?: (view: ReviewView | null) => void;
   /** The Gemini hook (rephrase.ts): her version of the line, or null for the plain one. */
   rephrase?: (spoken: Spoken) => Promise<{ text: string; emotion: Emotion } | null>;
   /** Gemini writes her own talk right now (and may be asked). */
@@ -95,12 +105,18 @@ interface Tracked {
   status: string;
   winner?: Side;
   review: {
-    /** Said, skipped or given up. */
+    /** Over: said to the end, skipped, given up or cut short. */
     done: boolean;
-    /** Gemini was asked to reword it. */
+    /** Gemini was asked to reword the lines. */
     asked: boolean;
-    /** Ready to say (tried again while she's talking). */
-    line?: SpeakRequest;
+    /** Every moment of the review, worded, with what the board shows meanwhile. */
+    steps?: { req: SpeakRequest; board: ReviewView }[];
+    /** The step on the board now (-1: not started). */
+    at: number;
+    /** When it went up; she was heard saying it; when she went quiet after. */
+    shownAt: number;
+    heard: boolean;
+    quietAt: number | null;
     tryAt: number;
   };
 }
@@ -142,6 +158,7 @@ export class Explainer {
   sync(): void {
     const g = this.deps.state().game;
     if (!g || !this.deps.engine) {
+      if (this.game) this.endReview(this.game);
       this.game = null;
       return;
     }
@@ -156,6 +173,8 @@ export class Explainer {
   private track(g: GameView): Tracked | null {
     let t = this.game;
     if (!t || t.id !== g.id) {
+      // A new game: the last one's review (if any) is cut short.
+      if (t) this.endReview(t);
       const start = g.initialFen && g.initialFen !== "startpos" ? g.initialFen : START;
       t = {
         id: g.id,
@@ -174,7 +193,7 @@ export class Explainer {
         names: { white: g.white.name, black: g.black.name, trixie: g.trixieColor },
         endedAt: null,
         status: g.status,
-        review: { done: false, asked: false, tryAt: 0 },
+        review: { done: false, asked: false, at: -1, shownAt: 0, heard: false, quietAt: null, tryAt: 0 },
       };
       this.game = t;
       this.wanted = null;
@@ -200,6 +219,7 @@ export class Explainer {
         t.arrived.push(this.now());
       } catch {
         this.deps.log.warn(`Couldn't follow the moves of game ${g.id} (at ${san}): no explanations for it`);
+        this.endReview(t);
         this.game = null;
         return null;
       }
@@ -386,7 +406,7 @@ export class Explainer {
     say(plain);
   }
 
-  /** A review is still to come for this game (it ended live, it's long enough, and she may talk). */
+  /** A review is still to come or under way for this game (it ended live, it's long enough, and she may talk). */
   private reviewPending(t: Tracked): boolean {
     if (t.endedAt === null || t.review.done) return false;
     const ok =
@@ -395,52 +415,107 @@ export class Explainer {
       t.uci.length >= REVIEW_MIN_PLIES &&
       t.status !== "aborted" &&
       t.status !== "noStart" &&
-      this.now() - t.endedAt <= REVIEW_GIVE_UP_MS;
-    if (!ok) t.review.done = true;
+      // Once it's started it runs to the end; it just has to start while the game is still news.
+      (t.review.at >= 0 || this.now() - t.endedAt <= REVIEW_GIVE_UP_MS);
+    if (!ok) this.endReview(t);
     return ok;
   }
 
-  /** The after-game review: once every position is analysed, a few seconds after the end, when she's quiet. */
+  /**
+   * Her review of the game that just ended is still to come or under way: the bot waits for it
+   * before the next game (server/lichess/bot.ts).
+   */
+  reviewing(): boolean {
+    const t = this.game;
+    return t !== null && this.reviewPending(t);
+  }
+
+  /** The review is over (or cut short): the board goes back to the game. */
+  private endReview(t: Tracked) {
+    const r = t.review;
+    const shown = r.at >= 0 && !r.done;
+    r.done = true;
+    if (shown) {
+      this.deps.showReview?.(null);
+      if (r.steps && r.at < r.steps.length - 1) this.deps.log.info(`Review of game ${t.id} cut short at ${r.at + 1} of ${r.steps.length}`);
+    }
+  }
+
+  /**
+   * The after-game review, on the board: once every position is analysed, a few seconds after the
+   * end, when she's quiet. Every important moment from the start of the game, one after the other:
+   * each goes up on the board as she starts saying it and stays until she's done.
+   */
   private maybeReview(t: Tracked) {
     if (this.game !== t || !this.reviewPending(t) || t.endedAt === null) return;
     const now = this.now();
     if (now < t.endedAt + REVIEW_DELAY_MS || now < t.review.tryAt) return;
     const r = t.review;
-    if (!r.line) {
+    if (!r.steps) {
       if (r.asked) return;
       for (let i = 0; i < t.fens.length; i++) if (!t.analyses.has(i)) return;
-      const spoken = spokenReview(this.reviewInput(t));
-      const plain: SpeakRequest = { id: `review_${t.id}`, text: spoken.text, voice: spoken.voice, emotion: spoken.emotion, writer: "scripted", kind: "review" };
-      if (this.deps.settings().rephrase && this.deps.rephrase && (this.deps.canRephrase?.() ?? false)) {
+      const steps = reviewSteps(this.reviewInput(t));
+      const plain = steps.map((step, k) => ({
+        req: { id: `review_${t.id}_${k}`, text: step.spoken.text, voice: step.spoken.voice, emotion: step.spoken.emotion, writer: "scripted", kind: "review" } satisfies SpeakRequest,
+        board: step.board,
+      }));
+      const rephrase = this.deps.rephrase;
+      if (this.deps.settings().rephrase && rephrase && (this.deps.canRephrase?.() ?? false)) {
         r.asked = true;
-        void this.deps.rephrase(spoken).then((worded) => {
-          r.line = worded ? { ...plain, text: worded.text, emotion: worded.emotion, writer: "brain" } : plain;
+        void Promise.all(steps.map((step) => rephrase(step.spoken).catch(() => null))).then((worded) => {
+          r.steps = plain.map((p, k) => {
+            const w = worded[k];
+            return w ? { ...p, req: { ...p.req, text: w.text, emotion: w.emotion, writer: "brain" as const } } : p;
+          });
           this.maybeReview(t);
         });
         return;
       }
-      r.line = plain;
+      r.steps = plain;
     }
-    if (this.deps.speak(r.line)) {
-      r.done = true;
-      this.deps.log.info(`Reviewed game ${t.id}: “${r.line.text}”`);
-    } else r.tryAt = now + REVIEW_RETRY_MS;
+
+    const steps = r.steps;
+    const talking = this.deps.talking?.() ?? false;
+    if (r.at >= 0) {
+      // The moment on the board stays while she talks about it, then a short pause.
+      if (talking) {
+        r.heard = true;
+        r.quietAt = null;
+      } else if (r.heard && r.quietAt === null) r.quietAt = now;
+      const shownFor = now - r.shownAt;
+      // Without a way to hear her (the offline script), the shortest time on the board will do.
+      const finished = !this.deps.talking || (r.heard && r.quietAt !== null && now - r.quietAt >= STEP_PAUSE_MS);
+      if (shownFor < STEP_MAX_MS && !(finished && shownFor >= STEP_MIN_MS)) return;
+      if (r.at === steps.length - 1) {
+        this.endReview(t);
+        this.deps.log.info(`Review of game ${t.id} done (${steps.length} steps)`);
+        return;
+      }
+    }
+    const next = steps[r.at + 1]!;
+    if (!this.deps.speak(next.req)) {
+      r.tryAt = now + (r.at >= 0 ? 1_000 : REVIEW_RETRY_MS);
+      return;
+    }
+    r.at += 1;
+    r.shownAt = now;
+    r.quietAt = null;
+    r.heard = this.deps.talking?.() ?? false;
+    this.deps.log.info(`Review of game ${t.id}, ${r.at + 1} of ${steps.length} (${next.board.title}): “${next.req.text}”`);
+    this.deps.showReview?.(next.board);
   }
 
-  /** Her costliest bad move and her opponent's, for the review. */
+  /** Every mistake and blunder of the game, both sides, in order: the review's moments. */
   private reviewInput(t: Tracked): ReviewInput {
-    let mine: { story: Story; drop: number } | null = null;
-    let theirs: { story: Story; drop: number } | null = null;
-    for (const s of t.stories.values()) {
-      const before = t.analyses.get(s.ply - 1);
-      const after = t.analyses.get(s.ply);
-      if (!before || !after) continue;
-      const drop = judgeMove(before.white, after.white, s.mover).drop;
-      if (s.trixie && (!mine || drop > mine.drop)) mine = { story: s, drop };
-      if (!s.trixie && (!theirs || drop > theirs.drop)) theirs = { story: s, drop };
-    }
+    const moments: ReviewMoment[] = [...t.stories.values()]
+      .sort((a, b) => a.ply - b.ply)
+      .map((story) => {
+        const played = t.uci[story.ply - 1];
+        const best = t.analyses.get(story.ply - 1)?.pv[0];
+        return { story, fenBefore: t.fens[story.ply - 1], played, better: best && best !== played ? best : undefined };
+      });
     const result = !t.winner ? "draw" : t.winner === t.trixie ? "win" : "loss";
-    return { result, mine: mine?.story ?? null, theirs: theirs?.story ?? null, seed: t.uci.length };
+    return { gameId: t.id, result, moments, names: t.names, finalFen: t.fens[t.fens.length - 1], finalLastMove: t.uci.at(-1), seed: t.uci.length };
   }
 
   /** The analysis of position `index`, asked for now (ahead of the background work). */

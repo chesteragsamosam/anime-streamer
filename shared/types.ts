@@ -52,6 +52,29 @@ export interface ChatMessage {
 export type SpeechSource = "admin" | "brain" | "alert" | "chat" | "game" | "idle";
 
 /** When she comments on moves: every move (when she's quiet), only castling / en passant / promotion, or never. */
+/** An arrow on the board (from–to squares): red for the move played, green for the better one, blue for the answer. */
+export interface BoardArrow {
+  from: string;
+  to: string;
+  color: "red" | "green" | "blue";
+}
+
+/**
+ * Her after-game review on the board: she walks through the game's important moments in order,
+ * and the board shows each one (the position, the move played, the better move, the square that
+ * mattered) while she talks about it.
+ */
+export interface ReviewView {
+  gameId: string;
+  fen: string;
+  lastMove?: string;
+  arrows: BoardArrow[];
+  /** Squares ringed on the board (the piece that fell, the weakened king…). */
+  marks: string[];
+  /** Over the board: "Review · 7.Ba6?? · Trixie · 1 of 3". */
+  title: string;
+}
+
 /** How often she banters about the board during a game (board facts only, never Stockfish). */
 export const BANTER_MODES = ["off", "rare", "sometimes", "often"] as const;
 export type BanterMode = (typeof BANTER_MODES)[number];
@@ -619,6 +642,8 @@ export interface LogEntry {
 export interface StreamState {
   services: Record<ServiceName, ServiceStatus>;
   game: GameView | null;
+  /** Her after-game review walking through the game on the board; null otherwise (the board shows the game). */
+  review: ReviewView | null;
   bot: BotView;
   twitch: TwitchView;
   youtube: YouTubeView;
