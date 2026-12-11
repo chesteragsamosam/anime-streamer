@@ -1,0 +1,247 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Chess } from "chess.js";
+import type { ExplainSettings, GameView, ServiceStatus, StreamState } from "../../shared/types";
+import type { UciScore } from "../engine/uci";
+import { defaultExplain } from "../stream-settings";
+import { Explainer, terminalAnalysis, type ExplainerDeps, type SpeakRequest } from "./explainer";
+import type { Analysis, AnalysisEngine } from "./stockfish";
+
+// A fake Stockfish throughout: nothing here starts an engine.
+
+const ITALIAN = "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O".split(" ");
+
+function fenAfter(moves: readonly string[]): string {
+  const c = new Chess();
+  for (const m of moves) c.move(m);
+  return c.fen();
+}
+
+function uci(fen: string, sans: string): string[] {
+  const c = new Chess(fen);
+  return sans
+    .split(" ")
+    .map((m) => c.move(m))
+    .map((m) => `${m.from}${m.to}${m.promotion ?? ""}`);
+}
+
+const POINTS: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+function materialDiff(fen: string): number {
+  let d = 0;
+  for (const ch of fen.split(" ")[0]) {
+    const v = POINTS[ch.toLowerCase()];
+    if (v !== undefined) d += ch === ch.toLowerCase() ? -v : v;
+  }
+  return d;
+}
+
+/** Scores by material (White's side), with set answers where the test needs them. */
+class FakeEngine implements AnalysisEngine {
+  asked: string[] = [];
+  failNext = false;
+  constructor(private readonly special = new Map<string, { white: UciScore; pv: string[] }>()) {}
+  analyse(fen: string): Promise<Analysis> {
+    this.asked.push(fen);
+    if (this.failNext) {
+      this.failNext = false;
+      return Promise.reject(new Error("Stockfish stopped"));
+    }
+    const set = this.special.get(fen);
+    return Promise.resolve({ fen, white: set?.white ?? { cp: 30 + 150 * materialDiff(fen) }, pv: set?.pv ?? [], depth: 12 });
+  }
+}
+
+/** Stockfish's view of 7.Ba6?? (Trixie is White): 7.Nbd2 was fine, and the bishop just hangs. */
+function blunderEngine(): FakeEngine {
+  const before = fenAfter(ITALIAN);
+  const after = fenAfter([...ITALIAN, "Ba6"]);
+  return new FakeEngine(
+    new Map([
+      [before, { white: { cp: 30 }, pv: uci(before, "Nbd2") }],
+      [after, { white: { cp: -470 }, pv: uci(after, "bxa6 Bg5 Bb6 Nbd2") }],
+    ]),
+  );
+}
+
+function setup(engine: FakeEngine, opts: { trixie?: "white" | "black"; extra?: Partial<ExplainerDeps>; settings?: Partial<ExplainSettings> } = {}) {
+  const trixie = opts.trixie ?? "white";
+  const game: GameView = {
+    id: "g1",
+    fen: fenAfter([]),
+    trixieColor: trixie,
+    white: { name: trixie === "white" ? "Trixie" : "Opponent" },
+    black: { name: trixie === "black" ? "Trixie" : "Opponent" },
+    turn: "white",
+    moves: [],
+    status: "started",
+    clockAt: 0,
+  };
+  const state = { game, moveComments: "every", brain: { settings: { ownTalk: "scripted" } }, bot: { thinking: false } } as unknown as StreamState;
+  const said: SpeakRequest[] = [];
+  const services: ServiceStatus[] = [];
+  const flags = { busy: false };
+  const settings = { ...defaultExplain(), ...opts.settings };
+  const explainer = new Explainer({
+    engine,
+    movetimeMs: 100,
+    state: () => state,
+    settings: () => settings,
+    patriciaBusy: () => flags.busy,
+    speak: (req) => {
+      said.push(req);
+      return true;
+    },
+    service: (s) => services.push(s),
+    log: { info: () => {}, warn: () => {} },
+    ...opts.extra,
+  });
+  const play = async (moves: readonly string[]) => {
+    game.moves = [...moves];
+    game.fen = fenAfter(moves);
+    await settle(explainer);
+  };
+  return { explainer, state, game, said, services, flags, settings, play };
+}
+
+async function settle(e: Explainer) {
+  e.sync();
+  for (let i = 0; i < 500 && !e.idle(); i++) {
+    await new Promise((r) => setImmediate(r));
+    e.sync();
+  }
+  await new Promise((r) => setImmediate(r));
+}
+
+const OWN_LINE = "Ouch. My bishop to a6 was a blunder: nothing guarded my bishop there, and they took it.";
+
+test("a blunder is said only once the board has punished it", async () => {
+  const { said, play } = setup(blunderEngine());
+  await play([...ITALIAN, "Ba6"]);
+  assert.deepEqual(said, [], "nothing while the bishop can still be taken (fair play)");
+  await play([...ITALIAN, "Ba6", "bxa6"]);
+  assert.equal(said.length, 1);
+  assert.deepEqual(said[0], { id: "explain_g1_13", text: OWN_LINE, voice: "frustrated", emotion: "angry", writer: "scripted" });
+  await play([...ITALIAN, "Ba6", "bxa6", "Bg5"]);
+  assert.equal(said.length, 1, "said once");
+});
+
+test("her opponent's blunder, from her side", async () => {
+  const { said, play } = setup(blunderEngine(), { trixie: "black" });
+  await play([...ITALIAN, "Ba6", "bxa6"]);
+  assert.equal(said.length, 1);
+  assert.equal(said[0].text, "Oh, yes! Their bishop to a6 was a blunder: nothing guarded the bishop there, so I took it.");
+});
+
+test("a blunder nobody punished is never said", async () => {
+  const { said, play } = setup(blunderEngine());
+  await play([...ITALIAN, "Ba6", "h6", "Bb5", "a6", "Ba4"]);
+  assert.deepEqual(said, []);
+});
+
+test("quiet when switched off, when her own talk is off, or when move comments are off", async () => {
+  for (const [what, tweak] of [
+    ["reactions off", (s: ReturnType<typeof setup>) => (s.settings.reactions = false)],
+    ["own talk off", (s: ReturnType<typeof setup>) => ((s.state.brain.settings as { ownTalk: string }).ownTalk = "off")],
+    ["move comments off", (s: ReturnType<typeof setup>) => ((s.state as { moveComments: string }).moveComments = "off")],
+  ] as const) {
+    const s = setup(blunderEngine());
+    tweak(s);
+    await s.play([...ITALIAN, "Ba6", "bxa6"]);
+    assert.deepEqual(s.said, [], what);
+  }
+});
+
+test("Patricia first: nothing is analysed in the background while she thinks", async () => {
+  const engine = blunderEngine();
+  const { flags, play, explainer } = setup(engine);
+  flags.busy = true;
+  await play(["e4"]);
+  assert.deepEqual(engine.asked, []);
+  flags.busy = false;
+  await settle(explainer);
+  assert.equal(engine.asked.length, 2);
+});
+
+test("!eval during the game: the position before Trixie's last move, never her newest one", async () => {
+  const { explainer, play } = setup(blunderEngine());
+  await play([...ITALIAN, "Ba6"]);
+  const reply = await explainer.evalReply();
+  assert.equal(reply, "Stockfish at Trixie's last turn (move 7): +0.3, about level. Material is level.");
+  for (const leak of ["-4.7", "blunder", "Nbd2", "a6"]) assert.ok(!reply?.includes(leak), `no ${leak}`);
+
+  await play([...ITALIAN, "Ba6", "bxa6"]);
+  assert.equal(
+    await explainer.evalReply(),
+    "Stockfish at Trixie's last turn (move 7): +0.3, about level. Black is up a piece. Latest swing: 7.Ba6 by Trixie was a blunder: it left the bishop on a6 hanging, and 7...bxa6 took it.",
+  );
+});
+
+test("!eval before Trixie's first move, and after the game", async () => {
+  const { explainer, play, game } = setup(blunderEngine(), { trixie: "black" });
+  await play(["e4"]);
+  assert.equal(await explainer.evalReply(), "Stockfish weighs in once Trixie has made her first move.");
+  await play([...ITALIAN, "Ba6", "bxa6"]);
+  game.status = "resign";
+  assert.equal(
+    await explainer.evalReply(),
+    "Stockfish on the final position: -4.2, Black is winning. Black is up a piece. Biggest swing: 7.Ba6 by Opponent was a blunder: it left the bishop on a6 hanging, and 7...bxa6 took it. Better was 7.Nbd2.",
+  );
+});
+
+test("!eval falls back to the old reply when it's off or there's no engine", async () => {
+  const off = setup(blunderEngine(), { settings: { evalCommand: false } });
+  await off.play(["e4", "e5"]);
+  assert.equal(await off.explainer.evalReply(), null);
+  const none = setup(blunderEngine(), { extra: { engine: null } });
+  await none.play(["e4", "e5"]);
+  assert.equal(await none.explainer.evalReply(), null);
+});
+
+test("a takeback forgets what came after it", async () => {
+  const { explainer, play, game, said } = setup(blunderEngine());
+  await play([...ITALIAN, "Ba6"]);
+  await play(ITALIAN);
+  await play([...ITALIAN, "Nbd2", "h6"]);
+  assert.deepEqual(said, []);
+  game.status = "draw";
+  const reply = await explainer.evalReply();
+  assert.ok(reply && !reply.includes("Ba6"), reply ?? "");
+});
+
+test("the Gemini hook rewords the line; without an answer the plain line is said", async () => {
+  const worded = setup(blunderEngine(), {
+    settings: { rephrase: true },
+    extra: { canRephrase: () => true, rephrase: async () => ({ text: "[sighs] My bishop on a6, gone to bxa6. Rude.", emotion: "sad" }) },
+  });
+  await worded.play([...ITALIAN, "Ba6", "bxa6"]);
+  assert.deepEqual(worded.said.map((s) => [s.text, s.writer, s.emotion]), [["[sighs] My bishop on a6, gone to bxa6. Rude.", "brain", "sad"]]);
+
+  const plain = setup(blunderEngine(), { settings: { rephrase: true }, extra: { canRephrase: () => true, rephrase: async () => null } });
+  await plain.play([...ITALIAN, "Ba6", "bxa6"]);
+  assert.deepEqual(plain.said.map((s) => [s.text, s.writer]), [[OWN_LINE, "scripted"]]);
+
+  const notNow = setup(blunderEngine(), { settings: { rephrase: true }, extra: { canRephrase: () => false, rephrase: async () => assert.fail("not asked") } });
+  await notNow.play([...ITALIAN, "Ba6", "bxa6"]);
+  assert.deepEqual(notNow.said.map((s) => s.writer), ["scripted"]);
+});
+
+test("an engine failure shows in the control room, and it tries again later", async () => {
+  let now = 0;
+  const engine = blunderEngine();
+  engine.failNext = true;
+  const { services, play, explainer } = setup(engine, { extra: { now: () => now } });
+  await play(["e4"]);
+  assert.equal(services[0]?.state, "error");
+  assert.equal(explainer.available, false);
+  assert.equal(engine.asked.length, 1, "waits before retrying");
+  now += 6_000;
+  await settle(explainer);
+  assert.equal(explainer.available, true);
+  assert.equal(services.at(-1)?.state, "ok");
+});
+
+test("checkmate and stalemate are scored without the engine", () => {
+  assert.deepEqual(terminalAnalysis(fenAfter(["f3", "e5", "g4", "Qh4#"]))?.white, { mate: -1 });
+  assert.deepEqual(terminalAnalysis("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")?.white, { cp: 0 });
+  assert.equal(terminalAnalysis(fenAfter(["e4"])), null);
+});
