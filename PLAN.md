@@ -14,7 +14,7 @@ A web app that runs an anime VTuber ("Trixie") who plays chess live on Lichess a
 | Voice | ElevenLabs streaming TTS |
 | Avatar | PNGtuber: one image per emotion, mouth open/closed synced to audio volume |
 | Language | English |
-| Persona | Teenage vibe, mocks opponents' moves, self-centered (loves saying her own name), catchphrase "All Hail Trixie, the best bot in this planet!", calls her fans "Little Trixlings". Trash talk gets heavier when winning; she turns into a cute little kid when losing. Full spec in `server/brain/persona.md` |
+| Persona | Teenage vibe, mocks opponents' moves, self-centered (loves saying her own name), catchphrase "All Hail Trixie, the best bot in this planet!", calls her fans "my darlings". Trash talk gets heavier when winning; she turns into a cute little kid when losing. Full spec in `server/brain/persona.md` |
 | Platform | **YouTube Live** (Twitch on hold). Read-only Google sign-in; her written replies show only on the overlay, never in YouTube chat (quota) |
 | Time controls | Blitz and rapid (`ACCEPT_SPEEDS`) |
 | Branding | CAISSA "Board Core": Outfit font, navy panels, Trust Blue `#1662F0`, Signal Cyan `#12B8E8` as the only signal accent |

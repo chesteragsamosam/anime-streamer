@@ -32,8 +32,8 @@ test("latest supporters: the newest of each kind, labelled for its platform", ()
     { label: "Raid", name: "Streamer", detail: "23 viewers" },
     { label: "Super Chat", name: "Rich", detail: "$5.00" },
   ]);
-  assert.deepEqual(latestSupporters([ev({ kind: "member", name: "Ana", platform: "youtube", detail: "Trixlings" })]), [
-    { label: "Member", name: "Ana", detail: "Trixlings" },
+  assert.deepEqual(latestSupporters([ev({ kind: "member", name: "Ana", platform: "youtube", detail: "Darlings" })]), [
+    { label: "Member", name: "Ana", detail: "Darlings" },
   ]);
   assert.deepEqual(latestSupporters([ev({ kind: "giftsub", name: "Santa", amount: 5 })]), [{ label: "Sub", name: "Santa", detail: "gifted 5" }]);
   assert.deepEqual(latestSupporters([]), []);

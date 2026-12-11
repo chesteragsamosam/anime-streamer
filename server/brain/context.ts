@@ -247,7 +247,7 @@ const STORY =
   "about 150 to 250 words of conversational rambling, the way a streamer talks to chat when she gets going on something: " +
   "an anecdote, a rant, a memory, a hot take that turns into a little tale. No introduction and no storyteller voice: never " +
   "announce it or call chat over (no \"gather around\", \"story time\", \"let me tell you\", \"once upon a time\", " +
-  "\"settle in\"), and don't open by addressing the Little Trixlings. Start mid-thought, right in the topic, and open " +
+  "\"settle in\"), and don't open by addressing my darlings. Start mid-thought, right in the topic, and open " +
   "differently every time. Keep it chatty and alive: details, your reactions, asides to chat, a twist or a punchline at the " +
   "end; now and then leave a little cliffhanger you promise to finish later. Draw it from what you know (your story so far, " +
   "today's games, your rivals and regulars) or make it an obvious tall tale; never invent real results, ratings or things " +
@@ -293,7 +293,7 @@ export function chatPrompt(state: StreamState, message: ChatMessage, nowMs: numb
     ...(newcomer
       ? [
           "",
-          `FIRST TIME: this is ${spokenName(message.displayName)}'s first message ever in your chat. Welcome them warmly into the Little Trixlings`,
+          `FIRST TIME: this is ${spokenName(message.displayName)}'s first message ever in your chat. Welcome them warmly as one of your darlings`,
           "and answer what they said, if anything. Make them feel noticed and glad they came, and lightly invite them to stick",
           "around or subscribe so they catch the next game. Never ask them for money.",
         ]

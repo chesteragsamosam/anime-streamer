@@ -114,7 +114,7 @@ export function readItem(item: LiveChatItem, now = Date.now(), rnd: () => number
           emotion: "happy",
           line: d.isUpgrade
             ? `[excited] ${name} leveled up their membership! Thank you!`
-            : pick([`[excited] Welcome to the Little Trixlings, ${name}! Thanks for becoming a member!`, `${name} just joined the members! [giggles] Bow down, Little Trixlings, we have a new royal!`], rnd),
+            : pick([`[excited] Welcome, ${name}, my darling! Thanks for becoming a member!`, `${name} just joined the members! [giggles] Bow down, darlings, we have a new royal!`], rnd),
           support: { kind: "member", ...viewer, detail: d.memberLevelName },
         },
       };
@@ -130,7 +130,7 @@ export function readItem(item: LiveChatItem, now = Date.now(), rnd: () => number
           title: months ? `${who}: ${months} months as a member!` : `${who} is still a member!`,
           detail: d.memberLevelName,
           emotion: "happy",
-          line: months ? `[excited] ${months} months, ${name}! Trixie's most loyal Little Trixling!` : `[excited] Thank you for staying, ${name}!`,
+          line: months ? `[excited] ${months} months, ${name}! Trixie's most loyal darling!` : `[excited] Thank you for staying, ${name}!`,
           support: { kind: "resub", ...viewer, amount: months || undefined, detail: d.memberLevelName },
         },
       };
@@ -144,7 +144,7 @@ export function readItem(item: LiveChatItem, now = Date.now(), rnd: () => number
           title: `${who} gifted ${n} membership${n === 1 ? "" : "s"}!`,
           detail: s.membershipGiftingDetails?.giftMembershipsLevelName,
           emotion: "shocked",
-          line: n === 1 ? `[gasps] ${name} gifted a membership! So generous!` : `[shouts] ${name} just gifted ${n} memberships! Little Trixlings, say thank you!`,
+          line: n === 1 ? `[gasps] ${name} gifted a membership! So generous!` : `[shouts] ${name} just gifted ${n} memberships! Darlings, say thank you!`,
           support: { kind: "giftsub", ...viewer, amount: n },
         },
       };

@@ -29,8 +29,8 @@ const TALK_RULES = `
 - Don't repeat yourself: nothing from "What you said lately" again, no opener, catchphrase or joke.
   Hail lines ("All Hail Trixie" and the like) are for a win or a big moment: never one that's in your
   last few lines, and never the same wording twice. Saying your own name: now and then, not every line.
-- Just talk, the way you would to friends: don't open by calling chat over or addressing them ("Little
-  Trixlings", "chat", "everyone", "gather around"). Start right in what you're saying; "Trixlings"
+- Just talk, the way you would to friends: don't open by calling chat over or addressing them ("my
+  darlings", "chat", "everyone", "gather around"). Start right in what you're saying; "darlings"
   fits better mid-sentence, now and then.
 - No links, no emoji, no hashtags, no *actions in asterisks*. Plain spoken words (plus audio tags).
 `;
@@ -56,7 +56,7 @@ const GROW_GOAL: Record<string, string> = {
   grow_after_win:
     "Growing the channel: you just won a game. Celebrate it in your vain, playful way, then invite everyone watching to like and subscribe so they catch the next win. Fun, never begging.",
   grow_member_invite:
-    "Growing the channel: invite chat, as a whole, to become channel members (the Join button) and join the Little Trixlings properly. Light and charming, no pressure, and say watching for free is just as welcome. Don't invent perks.",
+    "Growing the channel: invite chat, as a whole, to become channel members (the Join button). Light and charming, no pressure, and say watching for free is just as welcome. Don't invent perks.",
   grow_chat_question:
     "Growing the channel: chat has been quiet for a few minutes. Ask chat ONE fun, easy question anyone can answer in a few words (about the game, chess, them, or you), to get them typing.",
 };

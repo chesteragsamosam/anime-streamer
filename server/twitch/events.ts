@@ -113,7 +113,7 @@ export function toAlert(type: string, ev: Record<string, unknown>, rnd: () => nu
         line: pick(
           [
             `Thanks for the follow, ${spokenName(who)}! Welcome to the chaos.`,
-            `${spokenName(who)} followed! Good taste. Welcome to the Little Trixlings!`,
+            `${spokenName(who)} followed! Good taste. Welcome, my darling!`,
             `Oh, hi ${spokenName(who)}! Thanks for the follow, stick around.`,
           ],
           rnd,
