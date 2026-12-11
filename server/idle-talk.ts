@@ -9,7 +9,9 @@ import { pieceMaterial } from "./lichess/musings";
  * chat replies, your own lines), she says something that fits what's going on on stream:
  * - In a game: how she feels, the moment on the board (whose turn, the clocks, the opening or
  *   endgame, winning or losing) or in-game banter; in a long game a musing first, if one is due.
- * - Right after a game: a word about how it went.
+ * - Right after a game: a word about how it went, once she's done talking about it. While she
+ *   still is (her ending, or her review of the game on the board) she adds nothing, and above
+ *   all doesn't ask for the next opponent yet.
  * - A game lining up: she challenged someone, or someone challenged her.
  * - Waiting for an opponent: jokes, tips, trivia, "anyone up for a game?", chat, a story.
  * - No games for now (Lichess off, or not taking games): the same, minus the board talk and
@@ -20,6 +22,8 @@ import { pieceMaterial } from "./lichess/musings";
 export type StreamSituation =
   | { kind: "game"; view: GameView; style: TalkStyle }
   | { kind: "liningUp"; sent: boolean }
+  /** The game is over and she's still talking about it (her ending, or her review on the board). */
+  | { kind: "wrappingUp" }
   | { kind: "waiting" }
   | { kind: "break" };
 
@@ -34,6 +38,8 @@ export function readSituation(input: {
   if (input.lobby.kind === "liningUp") return { kind: "liningUp", sent: Boolean(input.lobby.sent) };
   // A game just started and isn't on the overlay yet.
   if (input.lobby.kind === "playing") return { kind: "liningUp", sent: false };
+  // The bot holds the next game until she's done with this one; so does her talk.
+  if (input.lobby.kind === "wrappingUp") return { kind: "wrappingUp" };
   return input.takingGames ? { kind: "waiting" } : { kind: "break" };
 }
 
@@ -55,6 +61,8 @@ export type IdleKind =
 export const ROTATION: Record<StreamSituation["kind"], readonly IdleKind[]> = {
   game: ["feeling", "moment", "banter", "moment"],
   liningUp: ["liningUp", "short"],
+  /** Nothing of her own: her review and her ending are the talk, and no call for an opponent. */
+  wrappingUp: [],
   waiting: ["short", "waiting", "short", "audience", "short", "story"],
   break: ["short", "break", "audience", "short", "story"],
 };
@@ -121,7 +129,7 @@ export interface IdleTalkDeps {
 
 export class IdleTalk {
   private quietSince: number | null = null;
-  private turns: Record<StreamSituation["kind"], number> = { game: 0, liningUp: 0, waiting: 0, break: 0 };
+  private turns: Record<StreamSituation["kind"], number> = { game: 0, liningUp: 0, wrappingUp: 0, waiting: 0, break: 0 };
   private recent: string[] = [];
   /** The last game she already talked about. */
   private talkedAbout: string | null = null;
@@ -145,6 +153,8 @@ export class IdleTalk {
     this.quietSince = now;
 
     const situation = this.deps.situation();
+    // Still on the last game: the word about how it went waits until she's done too.
+    if (situation.kind === "wrappingUp") return null;
     if (situation.kind === "game") {
       const musing = situation.style === "think" ? this.deps.forceMusing?.(situation.view) : null;
       if (musing) return musing;

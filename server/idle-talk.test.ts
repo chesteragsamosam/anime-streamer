@@ -30,6 +30,20 @@ test("the stream's situation: a game, a game lining up, waiting, or a break", ()
   assert.deepEqual(readSituation({ game: null, lobby: { kind: "playing" }, takingGames: true }), { kind: "liningUp", sent: false });
   assert.equal(readSituation({ game: null, lobby: { kind: "waiting" }, takingGames: true }).kind, "waiting");
   assert.equal(readSituation({ game: null, lobby: { kind: "waiting" }, takingGames: false }).kind, "break");
+  // Still talking about the last game (her ending, her review on the board): not waiting yet.
+  assert.equal(readSituation({ game: null, lobby: { kind: "wrappingUp" }, takingGames: true }).kind, "wrappingUp");
+});
+
+test("while she wraps up the last game (her review), no call for an opponent: the after-game word waits too", () => {
+  let situation: StreamSituation = { kind: "wrappingUp" };
+  const last: SessionGame = { id: "g-win", opponent: "x", result: "win", how: "Checkmate", at: 0 };
+  const s = setup(() => situation, { lastGame: () => last });
+  s.run(10);
+  assert.deepEqual(s.said, [], "quiet while the review is on");
+  situation = { kind: "waiting" };
+  s.run(1);
+  const first = s.said[0] as DialogueLine | undefined;
+  assert.ok(first && (first.trigger === "lobby_after_win" || lineContext(first) === "after_win"), first?.id);
 });
 
 test("the moment on the board: clocks, opening or endgame, the position, whose turn", () => {
