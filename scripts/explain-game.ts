@@ -1,6 +1,7 @@
 /**
  * Offline check of the Stockfish explainer (server/explain): plays a game through it move by move,
- * with the real Stockfish, and prints what Trixie would say live and what !eval would answer.
+ * with the real Stockfish, and prints what Trixie would say live (explanations and board banter),
+ * what !eval would answer, and her review after the game.
  * Nothing reaches the stream, and nothing is paid for (no Gemini, no ElevenLabs).
  *
  *   pnpm explain                                   (a short sample game)
@@ -16,6 +17,7 @@ import { resolve } from "node:path";
 import { Chess } from "chess.js";
 import { config, stockfishPath } from "../server/config";
 import { Explainer, type SpeakRequest } from "../server/explain/explainer";
+import { BoardBanter } from "../server/explain/banter";
 import { StockfishEngine } from "../server/explain/stockfish";
 import { defaultExplain } from "../server/stream-settings";
 import type { GameView, StreamState } from "../shared/types";
@@ -83,6 +85,20 @@ const explainer = new Explainer({
   log: { info: (m) => showLog && console.log(`    (log) ${m}`), warn: (m) => console.warn(`    (warn) ${m}`) },
 });
 
+// Board banter (no Stockfish), as on stream; each move counts as 30 seconds of game time.
+let gameTime = 0;
+const banter = new BoardBanter({
+  state: () => state,
+  settings: defaultExplain,
+  speak: (req) => {
+    said.push(req);
+    return true;
+  },
+  log: { info: () => {} },
+  now: () => gameTime,
+});
+banter.sync();
+
 async function settle() {
   explainer.sync();
   while (!explainer.idle()) {
@@ -105,10 +121,12 @@ for (const san of moves) {
   view.fen = board.fen();
   view.turn = board.turn() === "w" ? "white" : "black";
   view.lastMove = `${m.from}${m.to}${m.promotion ?? ""}`;
+  gameTime += 30_000;
+  banter.sync();
   await settle();
   const n = board.history().length;
   console.log(`${n % 2 === 1 ? `${Math.ceil(n / 2)}.` : "   ..."} ${m.san}`);
-  for (const line of said.splice(0)) console.log(`    Trixie says: [${line.voice}] ${line.text}`);
+  for (const line of said.splice(0)) console.log(`    ${line.kind === "banter" ? "Banter" : "Trixie says"}: [${line.voice}] ${line.text}`);
   if (evalEvery) console.log(`    !eval → ${(await explainer.evalReply(5_000)) ?? "(old reply)"}`);
 }
 // The game ends: mate, a draw, or the side to move resigns.

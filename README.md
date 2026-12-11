@@ -138,6 +138,14 @@ shows whether it's running.
 - **Switches** (Move comments panel, "Explaining moves"): blunder reactions, `!eval`, the
   after-game review, Gemini rewording.
 
+**Board banter during games** (works without Stockfish): she jokes about what the move just
+played changed on the board, like any streamer: doubled pawns ("Doubled pawns for you! Cute."),
+a lonely pawn, who has the bishop pair, a rook moving onto an open file. Only what anyone
+watching can see on the board, never from Stockfish, never a threat, a target or a move to play,
+and only when she's quiet. Settings (Move comments panel, "Board banter during games"): Off /
+Rare / Sometimes / Often (at most one line every 16 / 8 / 4 moves and 3 min / 75 s / 30 s;
+default Sometimes) and a switch per topic (pawns, bishop pair, open files).
+
 **Fair play (Lichess).** The opponent may be watching, so during a game nothing she says or
 shows may help either side find a move: only moves already played are explained, and a
 blunder only after it was punished. Never the best move, a threat, a hanging piece or a mate
@@ -146,7 +154,7 @@ same check stops Gemini chat replies and her own talk from naming unplayed moves
 advice during a game, and persona.md has the matching rule.
 
 Try it offline (no stream, nothing paid): `pnpm explain` plays a sample game through the
-real Stockfish and prints what she'd say, then her review. `pnpm explain -- --moves "e4 e5 Nf3 …"` or
+real Stockfish and prints what she'd say (explanations and banter), then her review. `pnpm explain -- --moves "e4 e5 Nf3 …"` or
 `--pgn game.pgn` for your own game, `--trixie black` for her colour, `--eval` to show `!eval`
 after every move, `--log` for the judging behind it.
 

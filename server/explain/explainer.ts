@@ -41,8 +41,11 @@ export interface SpeakRequest {
   emotion: Emotion;
   /** "brain": Gemini reworded it (waits for approval unless auto-approve is on). */
   writer: "scripted" | "brain";
-  /** "review": the after-game review (said only when she's quiet). Default: a blunder explanation. */
-  kind?: "blunder" | "review";
+  /**
+   * "review": the after-game review; "banter": live talk about the board (banter.ts). Both only
+   * when she's quiet. Default: a blunder explanation.
+   */
+  kind?: "blunder" | "review" | "banter";
 }
 
 export interface ExplainerDeps {
@@ -341,7 +344,7 @@ export class Explainer {
       facts: j.allowsMate ? null : lossFacts(fenBefore, played, after.pv),
       allowsMate: j.allowsMate,
       better: bestStep && bestStep.uci !== played ? { san: bestStep.san, numbered: numbered(fenBefore, bestStep.san) } : undefined,
-      missed: bestStep && bestStep.uci !== played ? (missedGain(fenBefore, before.pv) ?? undefined) : undefined,
+      missed: bestStep && bestStep.uci !== played ? (missedGain(fenBefore, before.pv, [played, ...after.pv]) ?? undefined) : undefined,
     };
     // No material story: look for a human reason (told after the game only).
     if (!story.facts && !j.allowsMate && story.better) story.positional = positionalReason(fenBefore, played, before.pv, after.pv) ?? undefined;

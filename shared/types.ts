@@ -52,6 +52,10 @@ export interface ChatMessage {
 export type SpeechSource = "admin" | "brain" | "alert" | "chat" | "game" | "idle";
 
 /** When she comments on moves: every move (when she's quiet), only castling / en passant / promotion, or never. */
+/** How often she banters about the board during a game (board facts only, never Stockfish). */
+export const BANTER_MODES = ["off", "rare", "sometimes", "often"] as const;
+export type BanterMode = (typeof BANTER_MODES)[number];
+
 export const MOVE_COMMENT_MODES = ["every", "special", "off"] as const;
 export type MoveCommentMode = (typeof MOVE_COMMENT_MODES)[number];
 
@@ -72,6 +76,17 @@ export interface ExplainSettings {
   rephrase: boolean;
   /** When a game ends, she reviews it out loud: her worst move, her opponent's, and what was better. */
   review: boolean;
+  /**
+   * Live banter about what the move just played changed on the board (anyone watching can see it;
+   * no Stockfish, no threats, no advice): how often, and about what.
+   */
+  banter: BanterMode;
+  /** Doubled and isolated pawns. */
+  banterPawns: boolean;
+  /** Who has the bishop pair. */
+  banterBishops: boolean;
+  /** A rook moving onto an open file. */
+  banterRooks: boolean;
 }
 
 /** How she paces her talk during a game (shared/game-talk.ts). */

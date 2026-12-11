@@ -132,6 +132,11 @@ test("cancelTrades takes out even trades, most valuable first", () => {
 test("missedGain: what the best line would have won", () => {
   assert.deepEqual(missedGain(after(`${ITALIAN} Ba6`), uci(after(`${ITALIAN} Ba6`), "bxa6 Bg5")), { gain: 3, won: ["b"], lost: [] });
   assert.equal(missedGain(after("e4"), uci(after("e4"), "e5 Nf3")), null);
+  // Taking back with the pawn instead of the queen also wins the bishop back: nothing missed.
+  const fen = after("e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O Bg4 h3 Bxf3");
+  assert.equal(missedGain(fen, uci(fen, "Qxf3 Qd7 d3"), uci(fen, "gxf3 Qd7 d3")), null);
+  // Not taking back at all misses it.
+  assert.deepEqual(missedGain(fen, uci(fen, "Qxf3 Qd7 d3"), uci(fen, "d3 Bh5 Nc3")), { gain: 3, won: ["b"], lost: [] });
 });
 
 test("material in words", () => {

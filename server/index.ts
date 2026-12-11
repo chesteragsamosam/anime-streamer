@@ -46,7 +46,8 @@ import { voice } from "./tts";
 import { voiceRoute } from "./tts/http";
 import { spendBlock, spendGuard } from "./spend-guard";
 import { StockfishEngine } from "./explain/stockfish";
-import { Explainer } from "./explain/explainer";
+import { BoardBanter } from "./explain/banter";
+import { Explainer, type SpeakRequest } from "./explain/explainer";
 import { loadRephraseSystem, Rephraser } from "./explain/rephrase";
 import type { DialogueLine } from "../shared/dialogue";
 
@@ -258,36 +259,49 @@ const rephraser = new Rephraser({
   },
   log: { info: (m) => log.info("explain", m), warn: (m) => log.warn("explain", m) },
 });
+/**
+ * Says a line from the explainer or the board banter as written. A blunder explanation is paced
+ * like a blunder line (priority 80): said when she's quiet, or as soon as she's done. The
+ * after-game review (70) and board banter (50) only start when she's quiet (the review tries
+ * again; banter lets the moment go).
+ */
+function sayExplained(req: SpeakRequest): boolean {
+  const kind = req.kind ?? "explain";
+  const line: DialogueLine = {
+    id: req.id,
+    category: "game_reaction",
+    trigger: kind,
+    emotion: req.writer === "brain" ? req.emotion : req.voice,
+    text: req.text,
+    // Gemini's version carries its own audio tags.
+    ...(req.writer === "brain" ? { script: req.text } : {}),
+    cooldownGroup: kind,
+    priority: kind === "banter" ? 50 : kind === "review" ? 70 : 80,
+    enabled: true,
+    group: kind,
+  };
+  const filler = Boolean(store.state.speaking?.filler);
+  const said = ownTalk.say(line, "game", { asWritten: true, brainWritten: req.writer === "brain" });
+  // The board comes first: an explanation cuts filler talk short, like a move comment.
+  if (said && filler && kind !== "banter") speechQueue.stop();
+  return said;
+}
+
+const banter = new BoardBanter({
+  state: () => store.state,
+  settings: () => store.state.explain,
+  speak: (req) => sayExplained(req),
+  log: { info: (m) => log.info("banter", m) },
+});
+store.on("change", () => banter.sync());
+
 const explainer = new Explainer({
   engine: stockfish,
   movetimeMs: config.EXPLAINER_MOVETIME_MS,
   state: () => store.state,
   settings: () => store.state.explain,
   patriciaBusy: () => store.state.bot.thinking,
-  // A blunder explanation is paced like a blunder line (priority 80): said when she's quiet, or as
-  // soon as she's done. The after-game review (priority 70) only starts when she's quiet; the
-  // explainer tries again every few seconds until she is.
-  speak: (req) => {
-    const review = req.kind === "review";
-    const line: DialogueLine = {
-      id: req.id,
-      category: "game_reaction",
-      trigger: review ? "review" : "explain",
-      emotion: req.writer === "brain" ? req.emotion : req.voice,
-      text: req.text,
-      // Gemini's version carries its own audio tags.
-      ...(req.writer === "brain" ? { script: req.text } : {}),
-      cooldownGroup: review ? "review" : "explain",
-      priority: review ? 70 : 80,
-      enabled: true,
-      group: review ? "review" : "explain",
-    };
-    const filler = Boolean(store.state.speaking?.filler);
-    const said = ownTalk.say(line, "game", { asWritten: true, brainWritten: req.writer === "brain" });
-    // The board comes first: an explanation cuts filler talk short, like a move comment.
-    if (said && filler) speechQueue.stop();
-    return said;
-  },
+  speak: (req) => sayExplained(req),
   rephrase: (spoken) => rephraser.rephrase(spoken),
   canRephrase: () => store.state.brain.settings.ownTalk === "brain" && rephraser.ready(),
   service: (s) => store.setService("stockfish", s),

@@ -47,7 +47,7 @@ test("settings survive a restart, and a broken file falls back to defaults", () 
   const dir = mkdtempSync(join(tmpdir(), "stream-settings-"));
   const path = join(dir, "stream-settings.json");
   assert.deepEqual(loadStreamSettings(path), defaultStreamSettings());
-  const saved = { speechOutput: { talk: "text", chat: "voice" }, announcement: { text: "Hi", on: true }, moveComments: "special", musings: "often", gameTalk: { longGameMin: 10, lowClockMin: 2, moveGapSec: 20, urgentPriority: 80, feelingGapSec: 8, maxSilenceSec: 45 }, brain: { ownTalk: "scripted", ownTalkGapSec: 30, chatReplies: "brain", mentionsOnly: true, replyGapSec: 30, userGapSec: 90, chancePct: 10, welcomeNewcomers: false, subscribeAfterWin: false, memberInviteMin: 30, chatQuietMin: 0, talkLength: "story", geminiRpm: 15, geminiTpm: 1_000_000, geminiRpd: 1500 }, noSpend: true, goal: { on: true, target: 50, label: "Road to 50" }, explain: { reactions: false, evalCommand: true, rephrase: true, review: false } } as const;
+  const saved = { speechOutput: { talk: "text", chat: "voice" }, announcement: { text: "Hi", on: true }, moveComments: "special", musings: "often", gameTalk: { longGameMin: 10, lowClockMin: 2, moveGapSec: 20, urgentPriority: 80, feelingGapSec: 8, maxSilenceSec: 45 }, brain: { ownTalk: "scripted", ownTalkGapSec: 30, chatReplies: "brain", mentionsOnly: true, replyGapSec: 30, userGapSec: 90, chancePct: 10, welcomeNewcomers: false, subscribeAfterWin: false, memberInviteMin: 30, chatQuietMin: 0, talkLength: "story", geminiRpm: 15, geminiTpm: 1_000_000, geminiRpd: 1500 }, noSpend: true, goal: { on: true, target: 50, label: "Road to 50" }, explain: { reactions: false, evalCommand: true, rephrase: true, review: false, banter: "often", banterPawns: true, banterBishops: false, banterRooks: true } } as const;
   saveStreamSettings(saved, path);
   assert.deepEqual(loadStreamSettings(path), saved);
   // A file from before move comments and musings (or with bad values) gets the defaults.
@@ -69,8 +69,10 @@ test("settings survive a restart, and a broken file falls back to defaults", () 
 
 test("the explainer's switches: explanations, !eval and the review on, Gemini rewording off; junk is ignored", () => {
   const d = defaultExplain();
-  assert.deepEqual(d, { reactions: true, evalCommand: true, rephrase: false, review: true });
+  assert.deepEqual(d, { reactions: true, evalCommand: true, rephrase: false, review: true, banter: "sometimes", banterPawns: true, banterBishops: true, banterRooks: true });
   assert.deepEqual(mergeExplain(d, { review: false }), { ...d, review: false });
+  assert.deepEqual(mergeExplain(d, { banter: "rare", banterRooks: false }), { ...d, banter: "rare", banterRooks: false });
+  assert.deepEqual(mergeExplain(d, { banter: "always" }), d, "an unknown banter mode is ignored");
   assert.deepEqual(mergeExplain(d, { rephrase: true }), { ...d, rephrase: true });
   assert.deepEqual(mergeExplain(d, { reactions: "no", evalCommand: 0, extra: true }), d);
   assert.deepEqual(mergeExplain(d, null), d);

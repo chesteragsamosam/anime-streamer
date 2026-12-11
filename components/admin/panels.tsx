@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Hint } from "./Hint";
 import {
   ANNOUNCEMENT_MAX,
+  BANTER_MODES,
   GOAL_LABEL_MAX,
   EMOTIONS,
   MAX_SAY,
@@ -12,6 +13,7 @@ import {
   SERVICES,
   SPEECH_OUTPUTS,
   type ClientToServerEvents,
+  type BanterMode,
   type ExplainSettings,
   type FollowerGoal,
   type Emotion,
@@ -602,7 +604,9 @@ export function MoveCommentsPanel({ state, socket }: { state: StreamState; socke
   );
 }
 
-const EXPLAIN_SWITCHES: [keyof ExplainSettings, string][] = [
+type ExplainSwitch = Exclude<keyof ExplainSettings, "banter">;
+
+const EXPLAIN_SWITCHES: [ExplainSwitch, string][] = [
   ["reactions", "Explain blunders"],
   ["evalCommand", "!eval in words"],
   ["review", "Review after the game"],
@@ -654,6 +658,62 @@ function ExplainSwitches({ state, socket }: { state: StreamState; socket: Stream
             : "Gemini rewording only works while Gemini writes her own talk (Who writes her lines)."
           : "Explanations are said as written."}
       </p>
+      <BanterControls state={state} socket={socket} />
+    </>
+  );
+}
+
+const BANTER_LABEL: Record<BanterMode, string> = { off: "Off", rare: "Rare", sometimes: "Sometimes", often: "Often" };
+const BANTER_HINT: Record<BanterMode, string> = {
+  off: "No board banter during games.",
+  rare: "At most one line every 16 moves (8 each) and 3 minutes.",
+  sometimes: "At most one line every 8 moves (4 each) and 75 seconds.",
+  often: "At most one line every 4 moves (2 each) and 30 seconds.",
+};
+const BANTER_TOPICS: [ExplainSwitch, string][] = [
+  ["banterPawns", "Doubled / lonely pawns"],
+  ["banterBishops", "Bishop pair"],
+  ["banterRooks", "Rook on an open file"],
+];
+
+/** Live board banter (server/explain/banter.ts): board facts only, no Stockfish; works without it. */
+function BanterControls({ state, socket }: { state: StreamState; socket: StreamSocket }) {
+  const ex = state.explain;
+  return (
+    <>
+      <h3 className="col-head mt-6 mb-2">
+        Board banter during games
+        <Hint>
+          She jokes about what the move just played changed on the board, like any streamer: doubled pawns, a lonely pawn,
+          the bishop pair, a rook on an open file. Only what anyone watching can already see, never from Stockfish, never a
+          threat, a target or a move to play (fair play). Only when she&rsquo;s quiet; works without Stockfish.
+        </Hint>
+      </h3>
+      <div className="flex flex-wrap gap-2">
+        {BANTER_MODES.map((mode) => (
+          <button
+            key={mode}
+            className={`btn btn-sm ${ex.banter === mode ? "btn-ink" : "btn-quiet"}`}
+            onClick={() => socket.emit("admin:explain", { banter: mode })}
+          >
+            {BANTER_LABEL[mode]}
+          </button>
+        ))}
+      </div>
+      {ex.banter !== "off" && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {BANTER_TOPICS.map(([key, label]) => (
+            <button
+              key={key}
+              className={`btn btn-sm ${ex[key] ? "btn-ink" : "btn-quiet"}`}
+              onClick={() => socket.emit("admin:explain", { [key]: !ex[key] })}
+            >
+              {label}: {ex[key] ? "on" : "off"}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="mt-2 text-xs text-dim">{BANTER_HINT[ex.banter]}</p>
     </>
   );
 }

@@ -250,15 +250,24 @@ export function lossFacts(fenBefore: string, move: string, refutation: readonly 
   };
 }
 
+/** Material the mover of a line's first move gains along it (at most LINE_PLIES), in points. Null for an empty line. */
+function lineGain(fen: string, line: readonly string[]): number | null {
+  const steps = walk(fen, line, LINE_PLIES);
+  if (steps.length === 0) return null;
+  const mover = steps[0].color;
+  return balance(fenAfter(steps.at(-1)!), mover) - balance(fen, mover);
+}
+
 /**
  * What the mover could have won with Stockfish's best line `best` from `fen` (after the game:
- * "it missed a free bishop"). Null when the best line wins less than two points.
+ * "it missed a free bishop"), against the line the game took: `played` (the move played, then
+ * Stockfish's best reply line). Null when the best line wins less than two points more.
  */
-export function missedGain(fen: string, best: readonly string[]): { gain: number; won: PieceSymbol[]; lost: PieceSymbol[] } | null {
+export function missedGain(fen: string, best: readonly string[], played: readonly string[] = []): { gain: number; won: PieceSymbol[]; lost: PieceSymbol[] } | null {
   const steps = walk(fen, best, LINE_PLIES);
   if (steps.length === 0) return null;
   const mover = steps[0].color;
-  const gain = balance(fenAfter(steps.at(-1)!), mover) - balance(fen, mover);
+  const gain = (lineGain(fen, best) ?? 0) - (played.length ? (lineGain(fen, played) ?? 0) : 0);
   if (gain < 2) return null;
   const wonAll: PieceSymbol[] = [];
   const lostAll: PieceSymbol[] = [];
