@@ -4,8 +4,7 @@ Trixie is an anime VTuber who plays chess on Lichess (moves by the Patricia engi
 talks with a Gemini brain, speaks with an ElevenLabs voice, and hangs out with Twitch chat
 at [twitch.tv/trixie_tal](https://twitch.tv/trixie_tal).
 
-See [PLAN.md](PLAN.md) for the architecture and milestones, and
-[server/brain/persona.md](server/brain/persona.md) for her personality.
+See [PLAN.md](PLAN.md) for the architecture and milestones, [server/brain/persona.md](server/brain/persona.md) for her runtime personality, and [docs/trixie_character_and_creative_direction.md](docs/trixie_character_and_creative_direction.md) for her character, music, and visual direction.
 
 ## Status
 
