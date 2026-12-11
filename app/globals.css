@@ -229,7 +229,7 @@
 
 /* ── Chess board (one SVG: components/overlay/SvgBoard.tsx) ─────
    Lichess's cburnett pieces in Trixie's colours: hair-white and tip-blue squares,
-   a deeper blue last move, no frame (minimal, like the panels). */
+   a warm yellow last move, no frame (minimal, like the panels). */
 .trixie-board {
   /* Always fully solid, and the alerts and the "Challenge Trixie" card always sit on top. */
   isolation: isolate;
@@ -238,7 +238,7 @@
 }
 /* A captured piece (or the pawn that promoted) fades out under the piece that took its square. */
 .trixie-board .piece-gone {
-  animation: piece-gone 250ms ease forwards;
+  animation: piece-gone 300ms ease forwards;
 }
 @keyframes piece-gone {
   to { opacity: 0; }

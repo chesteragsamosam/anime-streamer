@@ -8,15 +8,22 @@
  * the squares she's talking about.
  */
 
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { CBURNETT } from "./cburnett";
 import type { BoardArrow } from "@/shared/types";
 import { isLight, kingSquare, lastMoveSquares, matchPieces, readFen, squareAt, squareXY, type Placed, type Side } from "@/shared/board-svg";
 
 const LIGHT = "var(--color-hair)";
 const DARK = "var(--color-tip)";
-const LAST_MOVE = "rgba(31, 111, 184, 0.42)";
-const SLIDE = "transform 250ms ease";
+/** Warm yellow: stands out on both the white and the blue squares (a blue tint vanished on the blue ones). */
+const LAST_MOVE = "rgba(255, 210, 40, 0.55)";
+/**
+ * The slide runs through the Web Animations API after React has placed the piece, not as a CSS
+ * transition: a moved piece is re-ordered last in the DOM (so it's drawn on top), and Chrome drops a
+ * CSS transition on an element that moves in the DOM, so the piece used to jump instead of slide.
+ */
+const SLIDE_MS = 300;
+const SLIDE_EASING = "cubic-bezier(0.3, 0, 0.2, 1)";
 const GRID = [0, 1, 2, 3, 4, 5, 6, 7];
 /** Arrow colours as on lichess.org's analysis board. */
 const ARROW: Record<BoardArrow["color"], string> = {
@@ -50,6 +57,9 @@ function arrowPoints(from: [number, number], to: [number, number]): string | nul
   return pts.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(" ");
 }
 
+/** A piece that changed square since the last position: [id, from, to]. */
+type Slide = [string, string, string];
+
 export function SvgBoard({
   fen,
   orientation,
@@ -74,17 +84,48 @@ export function SvgBoard({
   const prev = useRef<Placed[]>([]);
   const count = useRef(0);
   const board = useMemo(() => readFen(fen), [fen]);
-  const { pieces, gone } = useMemo(() => matchPieces(prev.current, board, () => `p${++count.current}`), [board]);
+  const els = useRef(new Map<string, SVGImageElement>());
+  const { pieces, gone, slides } = useMemo(() => {
+    const before = new Map(prev.current.map((p) => [p.id, p.square]));
+    const matched = matchPieces(prev.current, board, () => `p${++count.current}`);
+    const slides: Slide[] = [];
+    for (const p of matched.pieces) {
+      const from = before.get(p.id);
+      if (from && from !== p.square) slides.push([p.id, from, p.square]);
+    }
+    // A move shifts one piece, or two when castling. More than that is a whole new position (the
+    // overlay loading mid-game, a new game): that redraws in place rather than sweeping every piece.
+    return { ...matched, slides: slides.length <= 2 ? slides : [] };
+  }, [board]);
   useEffect(() => {
     prev.current = pieces;
   }, [pieces]);
 
-  const kingInCheck = check ? kingSquare(board, check) : undefined;
   const at = (sq: string) => squareXY(sq, orientation);
   const place = (sq: string) => {
     const [x, y] = at(sq);
     return `translate(${x}px, ${y}px)`;
   };
+
+  // Slide each moved piece from its old square to the new one. Its own style already holds the new
+  // square, so when the animation ends it simply stays there. A new position first finishes any slide
+  // still running, so the previous move snaps home instead of overlapping the next one.
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const running = useRef<Animation[]>([]);
+  useLayoutEffect(() => {
+    for (const a of running.current) a.finish();
+    running.current = [];
+    for (const [id, from, to] of slides) {
+      const anim = els.current.get(id)?.animate([{ transform: placeRef.current(from) }, { transform: placeRef.current(to) }], {
+        duration: SLIDE_MS,
+        easing: SLIDE_EASING,
+      });
+      if (anim) running.current.push(anim);
+    }
+  }, [slides]);
+
+  const kingInCheck = check ? kingSquare(board, check) : undefined;
 
   return (
     <div className="trixie-board overflow-hidden rounded-[18px]" style={{ width: size, height: size }}>
@@ -144,7 +185,17 @@ export function SvgBoard({
             <image key={p.id} href={CBURNETT[p.color + p.role]} width={1} height={1} className="piece-gone" style={{ transform: place(p.square) }} />
           ))}
           {pieces.map((p) => (
-            <image key={p.id} href={CBURNETT[p.color + p.role]} width={1} height={1} style={{ transform: place(p.square), transition: SLIDE }} />
+            <image
+              key={p.id}
+              ref={(el) => {
+                if (el) els.current.set(p.id, el);
+                else els.current.delete(p.id);
+              }}
+              href={CBURNETT[p.color + p.role]}
+              width={1}
+              height={1}
+              style={{ transform: place(p.square) }}
+            />
           ))}
         </g>
 
