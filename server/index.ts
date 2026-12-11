@@ -264,20 +264,23 @@ const explainer = new Explainer({
   state: () => store.state,
   settings: () => store.state.explain,
   patriciaBusy: () => store.state.bot.thinking,
-  // Paced like a blunder line (priority 80): said when she's quiet, or as soon as she's done.
+  // A blunder explanation is paced like a blunder line (priority 80): said when she's quiet, or as
+  // soon as she's done. The after-game review (priority 70) only starts when she's quiet; the
+  // explainer tries again every few seconds until she is.
   speak: (req) => {
+    const review = req.kind === "review";
     const line: DialogueLine = {
       id: req.id,
       category: "game_reaction",
-      trigger: "explain",
+      trigger: review ? "review" : "explain",
       emotion: req.writer === "brain" ? req.emotion : req.voice,
       text: req.text,
       // Gemini's version carries its own audio tags.
       ...(req.writer === "brain" ? { script: req.text } : {}),
-      cooldownGroup: "explain",
-      priority: 80,
+      cooldownGroup: review ? "review" : "explain",
+      priority: review ? 70 : 80,
       enabled: true,
-      group: "explain",
+      group: review ? "review" : "explain",
     };
     const filler = Boolean(store.state.speaking?.filler);
     const said = ownTalk.say(line, "game", { asWritten: true, brainWritten: req.writer === "brain" });

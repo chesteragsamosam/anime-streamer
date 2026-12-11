@@ -111,7 +111,17 @@ for (const san of moves) {
   for (const line of said.splice(0)) console.log(`    Trixie says: [${line.voice}] ${line.text}`);
   if (evalEvery) console.log(`    !eval → ${(await explainer.evalReply(5_000)) ?? "(old reply)"}`);
 }
+// The game ends: mate, a draw, or the side to move resigns.
 view.status = board.isCheckmate() ? "mate" : board.isDraw() ? "draw" : "resign";
+const lastMover = board.turn() === "w" ? "black" : "white";
+if (view.status !== "draw") view.winner = lastMover;
 await settle();
 console.log(`\nAfter the game, !eval → ${(await explainer.evalReply(5_000)) ?? "(old reply)"}`);
+// Her review comes a few seconds after the end, once every position is analysed.
+const ended = Date.now();
+while (!said.some((l) => l.kind === "review") && Date.now() - ended < 20_000) {
+  await new Promise((r) => setTimeout(r, 250));
+  explainer.sync();
+}
+for (const line of said.splice(0)) console.log(`${line.kind === "review" ? "Her review" : "Trixie says"}: [${line.voice}] ${line.text}`);
 await engine.quit();

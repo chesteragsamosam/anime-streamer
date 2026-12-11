@@ -93,15 +93,34 @@ test("settledAt: told only once the board has really punished the move", () => {
   assert.ok(f);
   assert.equal(settledAt(f, fenAfterBad, []), null, "not answered yet");
   assert.equal(settledAt(f, fenAfterBad, ["g8h8"]), null, "they played something else");
-  assert.equal(settledAt(f, fenAfterBad, ["b7a6"]), 1);
+  assert.deepEqual(settledAt(f, fenAfterBad, ["b7a6"]), { capture: 1, settled: 1 });
 
   const fenAfterNf6 = after("e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2 Nf6");
   const trap = lossFacts(after("e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2"), "e4f6", uci(fenAfterNf6, "Nc6+ Be7 Nxd8 Kxd8"));
   assert.ok(trap);
   assert.equal(settledAt(trap, fenAfterNf6, uci(fenAfterNf6, "Nc6+ Be7")), null, "the queen hasn't fallen yet");
-  assert.equal(settledAt(trap, fenAfterNf6, uci(fenAfterNf6, "Nc6+ Be7 Nxd8")), 3);
+  assert.deepEqual(settledAt(trap, fenAfterNf6, uci(fenAfterNf6, "Nc6+ Be7 Nxd8")), { capture: 3, settled: 3 });
   assert.equal(settledAt(trap, fenAfterNf6, uci(fenAfterNf6, "Nc6+ Qe7 Nxe7")), null, "the queen fell elsewhere, a different story");
   assert.equal(settledAt(trap, fenAfterNf6, uci(fenAfterNf6, "d4 d6 Nc6")), null, "White missed it");
+});
+
+test("settledAt follows the board, not the order of Stockfish's line", () => {
+  // Stockfish's line takes the hanging bishop on its third move; the opponent takes it at once.
+  const fenAfterBad = after(`${ITALIAN} Ba6`);
+  const f = lossFacts(after(ITALIAN), "c4a6", uci(fenAfterBad, "Bg4 h3 bxa6"));
+  assert.ok(f && f.victim.at === 3);
+  assert.deepEqual(settledAt(f, fenAfterBad, ["b7a6"]), { capture: 1, settled: 1 });
+
+  // A guarded queen: the line takes it with one knight, the board with the other. Sure once Black has answered.
+  const before = "3q2k1/8/8/4p3/8/1N3N2/8/6K1 b - - 0 1";
+  const queen = lossFacts(before, "d8d4", ["f3d4", "e5d4"]);
+  assert.ok(queen);
+  assert.equal(queen.net, 6);
+  assert.equal(queen.victim.undefended, false);
+  const fenAfterQd4 = "6k1/8/8/4p3/3q4/1N3N2/8/6K1 w - - 1 2";
+  assert.equal(settledAt(queen, fenAfterQd4, ["b3d4"]), null, "wait for Black's answer");
+  assert.deepEqual(settledAt(queen, fenAfterQd4, ["b3d4", "e5d4"]), { capture: 1, settled: 2 });
+  assert.deepEqual(settledAt(queen, fenAfterQd4, ["b3d4", "g8h8"]), { capture: 1, settled: 2 });
 });
 
 test("cancelTrades takes out even trades, most valuable first", () => {

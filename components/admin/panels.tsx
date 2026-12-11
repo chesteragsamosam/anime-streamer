@@ -605,6 +605,7 @@ export function MoveCommentsPanel({ state, socket }: { state: StreamState; socke
 const EXPLAIN_SWITCHES: [keyof ExplainSettings, string][] = [
   ["reactions", "Explain blunders"],
   ["evalCommand", "!eval in words"],
+  ["review", "Review after the game"],
   ["rephrase", "Gemini rewording"],
 ];
 
@@ -646,6 +647,7 @@ function ExplainSwitches({ state, socket }: { state: StreamState; socket: Stream
           ? "After a blunder is punished on the board, she says what went wrong (“it left my knight on f3 hanging”). "
           : "No blunder explanations. "}
         {ex.evalCommand ? "!eval: Stockfish's score in words, the material and the latest punished blunder. " : "!eval: Patricia's number. "}
+        {ex.review ? "When a game ends, she reviews it out loud: her worst move, her opponent's, and what was better. " : "No review after the game. "}
         {ex.rephrase
           ? brainWrites
             ? "Gemini puts the explanation in her voice (only the facts; checked; it waits for approval unless auto-approve is on)."

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Chess } from "chess.js";
-import { evalReplyText, spokenStory, storyText, type Names, type Story } from "./explain";
+import { evalReplyText, spokenReview, spokenStory, storyText, type Names, type Story } from "./explain";
 import { rephraseProblem } from "./fair-play";
 import { lossFacts } from "./features";
 
@@ -38,7 +38,7 @@ function bishopStory(trixie: boolean, extra: Partial<Story> = {}): Story {
     verdict: "blunder",
     facts,
     allowsMate: false,
-    punished: { san: "bxa6", numbered: "7...bxa6", by: "p" },
+    punished: { san: "bxa6", numbered: "7...bxa6", by: "p", at: 1 },
     better: { san: "Nbd2", numbered: "7.Nbd2" },
     ...extra,
   };
@@ -106,4 +106,24 @@ test("the !eval reply", () => {
     evalReplyText({ mode: "post", white: { mate: 3 }, at: "on the final position", material: "White is up a rook", swing: "30.Qh5 by Trixie was a blunder." }),
     "Stockfish on the final position: #3, White is winning. White is up a rook. Biggest swing: 30.Qh5 by Trixie was a blunder.",
   );
+});
+
+test("the after-game review: her worst move and what was better, and her opponent's slip", () => {
+  const theirs: Story = { ...bishopStory(false), ply: 34, mover: "black", san: "Rac8", numbered: "17...Rac8", facts: null, punished: undefined, missed: { gain: 3, won: ["b"], lost: [] } };
+  const r = spokenReview({ result: "loss", mine: bishopStory(true), theirs, seed: 0 });
+  assert.equal(
+    r.text,
+    "Okay, let's review that one. My worst move was bishop to a6: it left my bishop on a6 hanging. Knight to d2 was better. Their biggest slip was rook to c8: it missed winning a bishop.",
+  );
+  assert.equal(r.emotion, "thinking");
+  assert.ok(r.facts.some((f) => f.includes("Better was Nbd2")));
+  assert.deepEqual(r.allow.san, ["Ba6", "Nbd2", "Rac8"]);
+  // The plain review passes the same check as Gemini's version of it.
+  assert.equal(rephraseProblem(r.text, r.allow), null);
+});
+
+test("the after-game review of a clean game", () => {
+  assert.equal(spokenReview({ result: "win", mine: null, theirs: null, seed: 1 }).text, "Let's look back at that one! No real mistakes from either of us. Clean game!");
+  const r = spokenReview({ result: "draw", mine: null, theirs: bishopStory(false), seed: 0 });
+  assert.equal(r.text, "Quick review of that draw. I didn't make a single real mistake. Their biggest slip was bishop to a6: it left their bishop on a6 hanging.");
 });

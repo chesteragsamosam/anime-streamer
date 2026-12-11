@@ -119,12 +119,17 @@ shows whether it's running.
   blunder. During a game the score is for the position before Trixie's last move (the same
   moment as the eval bar). After the game it's the final position, the biggest mistake and
   the move Stockfish preferred. If Stockfish is missing or slow, the old reply goes out.
+- **Review after every game:** a few seconds after the game ends, once she's quiet, she reviews
+  it out loud: her worst move and the better one, and her opponent's biggest slip ("My worst
+  move was bishop to a6: it left my bishop on a6 hanging. Knight to d2 was better."). Stockfish
+  first looks at any positions it skipped during the game. Not for aborted or very short games;
+  skipped if the next game starts first.
 - **Gemini rewording (off by default):** puts the same facts in her own words. Its line is
   checked against the facts (no other moves or squares, no numbers, no engine talk, no
   advice) and the plain line is used if it fails. Only when her own talk is set to Gemini,
   through the speech queue's approval and the spend guard.
-- **Switches** (Move comments panel, "Explaining moves"): blunder reactions, `!eval`,
-  Gemini rewording.
+- **Switches** (Move comments panel, "Explaining moves"): blunder reactions, `!eval`, the
+  after-game review, Gemini rewording.
 
 **Fair play (Lichess).** The opponent may be watching, so during a game nothing she says or
 shows may help either side find a move: only moves already played are explained, and a
@@ -134,7 +139,7 @@ same check stops Gemini chat replies and her own talk from naming unplayed moves
 advice during a game, and persona.md has the matching rule.
 
 Try it offline (no stream, nothing paid): `pnpm explain` plays a sample game through the
-real Stockfish and prints what she'd say. `pnpm explain -- --moves "e4 e5 Nf3 …"` or
+real Stockfish and prints what she'd say, then her review. `pnpm explain -- --moves "e4 e5 Nf3 …"` or
 `--pgn game.pgn` for your own game, `--trixie black` for her colour, `--eval` to show `!eval`
 after every move, `--log` for the judging behind it.
 

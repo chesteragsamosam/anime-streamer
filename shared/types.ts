@@ -70,6 +70,8 @@ export interface ExplainSettings {
   evalCommand: boolean;
   /** Gemini rewords her explanations in her voice (only the facts; only when Gemini writes her own talk). */
   rephrase: boolean;
+  /** When a game ends, she reviews it out loud: her worst move, her opponent's, and what was better. */
+  review: boolean;
 }
 
 /** How she paces her talk during a game (shared/game-talk.ts). */

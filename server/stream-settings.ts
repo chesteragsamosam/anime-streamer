@@ -50,14 +50,14 @@ export const defaultStreamSettings = (): StreamSettings => ({
   explain: defaultExplain(),
 });
 
-/** Explanations and the Stockfish !eval on; Gemini rewording off until you switch it on. */
-export const defaultExplain = (): ExplainSettings => ({ reactions: true, evalCommand: true, rephrase: false });
+/** Explanations, the Stockfish !eval and the after-game review on; Gemini rewording off until you switch it on. */
+export const defaultExplain = (): ExplainSettings => ({ reactions: true, evalCommand: true, rephrase: false, review: true });
 
 /** The explainer's switches with the valid parts of `patch`. */
 export function mergeExplain(base: ExplainSettings, patch: unknown): ExplainSettings {
   const p = (patch && typeof patch === "object" ? patch : {}) as Record<string, unknown>;
   const pick = (k: keyof ExplainSettings) => (typeof p[k] === "boolean" ? (p[k] as boolean) : base[k]);
-  return { reactions: pick("reactions"), evalCommand: pick("evalCommand"), rephrase: pick("rephrase") };
+  return { reactions: pick("reactions"), evalCommand: pick("evalCommand"), rephrase: pick("rephrase"), review: pick("review") };
 }
 
 export const isMoveCommentMode = (v: unknown): v is MoveCommentMode => (MOVE_COMMENT_MODES as readonly unknown[]).includes(v);

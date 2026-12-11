@@ -119,6 +119,8 @@ export function tacticOf(step: Step): Tactic | undefined {
 export interface LossFacts {
   /** Who made the bad move. */
   loser: Side;
+  /** The loser's material balance (their points minus the other side's) before the bad move. */
+  before: number;
   /**
    * Points of material the loser stays down, against before the bad move, from the victim's capture
    * to the end of the line (≥ 1): what is never won back.
@@ -230,6 +232,7 @@ export function lossFacts(fenBefore: string, move: string, refutation: readonly 
   const { lost, won } = cancelTrades(lostAll, wonAll);
   return {
     loser,
+    before: start,
     net,
     lost,
     won,
@@ -265,23 +268,39 @@ export function missedGain(fen: string, best: readonly string[]): { gain: number
   return { gain, won: lost, lost: won };
 }
 
+/** When and how the board punished a bad move: see settledAt. */
+export interface Settled {
+  /** Which move after the bad one took the piece (1 = at once). */
+  capture: number;
+  /** How many moves after the bad one the loss was sure (the capture, or the loser's answer to it). */
+  settled: number;
+}
+
 /**
- * Whether the game really went the way the explanation says, so it can be told live (fair play:
- * a bad move is only explained once it was punished on the board). `actual`: the moves played
- * after the bad move, UCI. Settled when the victim was taken:
+ * Whether the board really punished the bad move, so it can be told live (fair play: a bad move is
+ * only explained once it was punished). `actual`: the moves played after the bad move, UCI.
+ * Settled when the punishing side took the piece that fell in Stockfish's line, on its square:
  * - at once, by the line's own move, or by any move if nothing guarded it;
- * - or later, by the punishing side playing the line's moves (the loser's replies may differ).
- * Returns how many moves after the bad move it was settled, or null (not yet, or not like that).
+ * - by playing the line's moves up to the capture (the loser's replies may differ);
+ * - or some other way, within a move of the line: then once the loser has answered and is still
+ *   down by the loss (no recapture).
+ * Null: not yet, or not like that.
  */
-export function settledAt(facts: LossFacts, fenAfterBad: string, actual: readonly string[]): number | null {
-  const played = walk(fenAfterBad, actual.slice(0, facts.victim.at));
-  if (played.length < facts.victim.at) return null;
-  const taken = played[facts.victim.at - 1];
-  if (!taken || taken.capturedOn !== facts.victim.square || taken.captured !== facts.victim.piece) return null;
-  if (facts.victim.at === 1) return taken.uci === facts.victim.uci || facts.victim.undefended ? 1 : null;
-  // The punishing side's moves (1st, 3rd, …) are the line's.
-  for (let i = 0; i < facts.victim.at; i += 2) if (played[i]?.uci !== facts.line[i]) return null;
-  return facts.victim.at;
+export function settledAt(facts: LossFacts, fenAfterBad: string, actual: readonly string[]): Settled | null {
+  const { victim } = facts;
+  const played = walk(fenAfterBad, actual.slice(0, victim.at + 2));
+  const takes = (s: Step | undefined) => Boolean(s && s.color !== facts.loser && s.captured === victim.piece && s.capturedOn === victim.square);
+  if (takes(played[0]) && ((victim.at === 1 && played[0].uci === victim.uci) || victim.undefended)) return { capture: 1, settled: 1 };
+  if (victim.at > 1 && takes(played[victim.at - 1]) && facts.line.every((m, i) => i % 2 === 1 || played[i]?.uci === m)) {
+    return { capture: victim.at, settled: victim.at };
+  }
+  for (let i = 0; i + 1 < played.length; i++) {
+    if (!takes(played[i])) continue;
+    const down = facts.before - balance(fenAfter(played[i + 1]), facts.loser);
+    // The same story within a pawn (a knight taking the queen instead of the line's other knight).
+    return down >= Math.max(2, facts.net - 1) ? { capture: i + 1, settled: i + 2 } : null;
+  }
+  return null;
 }
 
 /** Material in words, from `side`'s view: "up a pawn", "down the exchange", "level". */

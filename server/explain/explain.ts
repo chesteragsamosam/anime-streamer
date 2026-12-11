@@ -25,8 +25,8 @@ export interface Story {
   /** What it lost (null: not a material story, e.g. a slow positional slip). */
   facts: LossFacts | null;
   allowsMate: boolean;
-  /** The move that punished it on the board (already played). */
-  punished?: { san: string; numbered: string; by: PieceSymbol };
+  /** The move that punished it on the board (already played); `at`: which move after the bad one (1 = at once). */
+  punished?: { san: string; numbered: string; by: PieceSymbol; at: number };
   /** Stockfish's better move: only ever shown after the game. */
   better?: { san: string; numbered: string };
   /** What the better move would have won (after the game only: "it missed a free bishop"). */
@@ -80,7 +80,8 @@ export function spokenStory(story: Story, from: string): Spoken | null {
   const cost = piecesWords(f.lost, f.won);
   const verdict = story.verdict === "blunder" ? "a blunder" : "a mistake";
 
-  const atOnce = f.victim.at === 1;
+  // What the board did, not the order Stockfish's line had in mind.
+  const atOnce = story.punished.at === 1;
   let why: string;
   let fact: string;
   if (own) {
@@ -151,8 +152,9 @@ export function storyText(story: Story, names: Names, mode: "live" | "post"): st
     const victim = PIECE_NAME[f.victim.piece];
     const real = f.lost.includes(f.victim.piece);
     const cost = piecesWords(f.lost, f.won);
-    if (f.victim.at === 1 && real && f.victim.undefended) why = `it left the ${victim} on ${f.victim.square} hanging${by ? `, and ${by} took it` : ""}`;
-    else if (f.victim.at === 1 && real) why = `it lost the ${victim} on ${f.victim.square}${by ? ` to ${by}` : ""}`;
+    const atOnce = (story.punished?.at ?? f.victim.at) === 1;
+    if (atOnce && real && f.victim.undefended) why = `it left the ${victim} on ${f.victim.square} hanging${by ? `, and ${by} took it` : ""}`;
+    else if (atOnce && real) why = `it lost the ${victim} on ${f.victim.square}${by ? ` to ${by}` : ""}`;
     else if (f.tactic) why = `it walked into a ${f.tactic} and lost ${cost}${by ? ` (${by})` : ""}`;
     else why = `it lost ${cost}${by ? ` (${by})` : ""}`;
   }
@@ -189,3 +191,90 @@ export function evalReplyText(i: EvalReplyInput): string {
 }
 
 const capFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** What the after-game review is built from (explainer.ts picks the moves). */
+export interface ReviewInput {
+  /** How the game went for Trixie. */
+  result: "win" | "loss" | "draw";
+  /** Her costliest mistake or blunder, if any. */
+  mine: Story | null;
+  /** Her opponent's costliest one, if any. */
+  theirs: Story | null;
+  /** Picks the opener (the game's length works: same game, same line). */
+  seed: number;
+}
+
+const REVIEW_OPENERS: Record<ReviewInput["result"], string[]> = {
+  win: ["Quick review of that win!", "Let's look back at that one!"],
+  loss: ["Okay, let's review that one.", "Time to learn from that game."],
+  draw: ["Quick review of that draw.", "Let's look back at that one."],
+};
+const REVIEW_VOICE: Record<ReviewInput["result"], [string, Emotion]> = {
+  win: ["cheerfully", "happy"],
+  loss: ["thoughtfully", "thinking"],
+  draw: ["curious", "thinking"],
+};
+
+/** Why a move was bad, after the game, from her side ("it left my bishop on a6 hanging"). Null: no material story. */
+function reviewWhy(s: Story, own: boolean): string | null {
+  const f = s.facts;
+  if (s.allowsMate) return "it allowed a forced mate";
+  const missed = s.missed && (!f || s.missed.gain > f.net) ? s.missed : null;
+  if (missed) return `it missed winning ${piecesWords(missed.won, missed.lost)}`;
+  if (!f || !f.lost.includes(f.victim.piece)) return null;
+  const victim = `${own ? "my" : "their"} ${PIECE_NAME[f.victim.piece]}`;
+  const atOnce = (s.punished?.at ?? f.victim.at) === 1;
+  if (atOnce && f.victim.undefended) return `it left ${victim} on ${f.victim.square} hanging`;
+  if (atOnce) return `it lost ${victim} on ${f.victim.square}`;
+  if (f.tactic) return `it walked into a ${f.tactic} and lost ${piecesWords(f.lost, f.won)}`;
+  return `it lost ${piecesWords(f.lost, f.won)}`;
+}
+
+const aVerdict = (v: Verdict) => (v === "inaccuracy" ? "an inaccuracy" : `a ${v}`);
+
+/**
+ * Her review of a finished game, said out loud: her worst move and what was better, and her
+ * opponent's biggest slip. After the game everything is fair (fair-play.ts), so better moves
+ * may be named; still no engine numbers out loud (persona.md).
+ */
+export function spokenReview(i: ReviewInput): Spoken {
+  const openers = REVIEW_OPENERS[i.result];
+  const parts = [openers[i.seed % openers.length]!];
+  const facts = [`The game just ended: you ${i.result === "win" ? "won" : i.result === "loss" ? "lost" : "drew"}.`];
+  const san: string[] = [];
+  const squares: string[] = [];
+  const note = (s: Story, alt?: string) => {
+    san.push(s.san, ...(alt ? [alt] : []));
+    squares.push(...squaresIn(s.san), ...squaresIn(alt ?? ""), ...(s.facts ? [s.facts.victim.square] : []));
+  };
+
+  if (!i.mine && !i.theirs) {
+    parts.push("No real mistakes from either of us. Clean game!");
+    facts.push("Neither you nor your opponent made a real mistake.");
+  } else {
+    if (i.mine) {
+      const why = reviewWhy(i.mine, true);
+      const better = i.mine.better ? ` ${capFirst(moveWords(i.mine.better.san))} was better.` : "";
+      parts.push(`My worst move was ${moveWords(i.mine.san)}${why ? `: ${why}` : `, ${aVerdict(i.mine.verdict)}`}.${better}`);
+      facts.push(
+        `Your worst move was ${i.mine.san} (${moveWords(i.mine.san)}), ${aVerdict(i.mine.verdict)}${why ? `: ${why.replace(/\bmy\b/g, "your")}` : ""}.` +
+          (i.mine.better ? ` Better was ${i.mine.better.san} (${moveWords(i.mine.better.san)}).` : ""),
+      );
+      note(i.mine, i.mine.better?.san);
+    } else {
+      parts.push("I didn't make a single real mistake.");
+      facts.push("You made no real mistakes.");
+    }
+    if (i.theirs) {
+      const why = reviewWhy(i.theirs, false);
+      parts.push(`Their biggest slip was ${moveWords(i.theirs.san)}${why ? `: ${why}` : `, ${aVerdict(i.theirs.verdict)}`}.`);
+      facts.push(`Your opponent's biggest mistake was ${i.theirs.san} (${moveWords(i.theirs.san)}), ${aVerdict(i.theirs.verdict)}${why ? `: ${why}` : ""}.`);
+      note(i.theirs);
+    } else {
+      parts.push("And my opponent played it clean, respect.");
+      facts.push("Your opponent made no real mistakes.");
+    }
+  }
+  const [voice, emotion] = REVIEW_VOICE[i.result];
+  return { text: parts.join(" "), voice, emotion, facts, allow: { san: [...new Set(san)], squares: [...new Set(squares)] } };
+}

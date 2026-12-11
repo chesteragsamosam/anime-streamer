@@ -15,8 +15,9 @@ import { rephraseProblem } from "./fair-play";
 
 const RULES = `
 ## Explaining a move in your own words
-- You get the facts about one move that was already played in your game, and a plain line saying
-  them. Say the same thing your own way, in character: one or two short sentences.
+- You get facts about moves already played in your game (one move, or a short review once the game
+  is over), and a plain line saying them. Say the same thing your own way, in character: as short
+  as the plain line.
 - Only these facts. Name no other move, square or number, never say what anyone should play next,
   and never what is threatened or hanging on the board now: your opponent may be watching (fair play).
 - No scores, no percentages, no "best move", no "engine" or "evaluation". Moves are said in words
@@ -45,7 +46,7 @@ export function rephrasePrompt(spoken: Spoken): string {
     "PLAIN LINE:",
     JSON.stringify(spoken.text),
     "",
-    `Say it your way in one or two short sentences, with an audio tag where your delivery changes. The only moves and squares you may name: ${[...spoken.allow.san, ...spoken.allow.squares].join(", ")}. JSON only.`,
+    `Say it your way, as short as the plain line, with an audio tag where your delivery changes. The only moves and squares you may name: ${[...spoken.allow.san, ...spoken.allow.squares].join(", ")}. JSON only.`,
   ].join("\n");
 }
 

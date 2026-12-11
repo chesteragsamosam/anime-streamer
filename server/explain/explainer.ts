@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import type { Emotion, ExplainSettings, GameView, ServiceStatus, StreamState } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
-import { evalReplyText, spokenStory, storyText, type Names, type Spoken, type Story } from "./explain";
+import { evalReplyText, spokenReview, spokenStory, storyText, type Names, type ReviewInput, type Spoken, type Story } from "./explain";
 import { lossFacts, materialWords, missedGain, numbered, settledAt, walk } from "./features";
 import { moverOf, settledPosition } from "./fair-play";
 import { judgeMove, type Side } from "./judge";
@@ -22,6 +22,14 @@ const FRESH_PLIES = 2;
 const FRESH_MS = 20_000;
 /** After a failed analysis, wait this long before the next one. */
 const RETRY_MS = 5_000;
+/** The after-game review: only for games of at least this many moves (plies)… */
+const REVIEW_MIN_PLIES = 6;
+/** …said no sooner than this after the end (her game-end line first)… */
+const REVIEW_DELAY_MS = 6_000;
+/** …tried again this often while she's talking… */
+const REVIEW_RETRY_MS = 3_000;
+/** …and given up this long after the end (old news, or the next game is near). */
+const REVIEW_GIVE_UP_MS = 120_000;
 
 export interface SpeakRequest {
   /** Stable id for the moment: one line per punished blunder. */
@@ -32,6 +40,8 @@ export interface SpeakRequest {
   emotion: Emotion;
   /** "brain": Gemini reworded it (waits for approval unless auto-approve is on). */
   writer: "scripted" | "brain";
+  /** "review": the after-game review (said only when she's quiet). Default: a blunder explanation. */
+  kind?: "blunder" | "review";
 }
 
 export interface ExplainerDeps {
@@ -76,6 +86,19 @@ interface Tracked {
   told: Set<number>;
   live: boolean;
   names: Names;
+  /** When we saw the game end live (ms), for the after-game review; null while it's on or if we never saw it live. */
+  endedAt: number | null;
+  status: string;
+  winner?: Side;
+  review: {
+    /** Said, skipped or given up. */
+    done: boolean;
+    /** Gemini was asked to reword it. */
+    asked: boolean;
+    /** Ready to say (tried again while she's talking). */
+    line?: SpeakRequest;
+    tryAt: number;
+  };
 }
 
 const isLive = (g: GameView) => g.status === "started" || g.status === "created";
@@ -122,6 +145,7 @@ export class Explainer {
     if (!t) return;
     this.judgeAndSettle(t);
     this.pump();
+    this.maybeReview(t);
   }
 
   /** Follows `g`: new game, new moves, a takeback. Null if its moves can't be replayed. */
@@ -144,11 +168,18 @@ export class Explainer {
         told: new Set(),
         live: isLive(g),
         names: { white: g.white.name, black: g.black.name, trixie: g.trixieColor },
+        endedAt: null,
+        status: g.status,
+        review: { done: false, asked: false, tryAt: 0 },
       };
       this.game = t;
       this.wanted = null;
     }
+    // Seen ending live: time for the review (not after a restart, not for an aborted game).
+    if (t.live && !isLive(g) && t.endedAt === null) t.endedAt = this.now();
     t.live = isLive(g);
+    t.status = g.status;
+    t.winner = g.winner;
     if (t.san.length === g.moves.length && t.san.at(-1) === g.moves.at(-1)) return t;
 
     // Keep what both lists share; a takeback forgets everything after it.
@@ -238,6 +269,8 @@ export class Explainer {
     // Patricia first: nothing in the background while she thinks.
     if (t.live && this.deps.patriciaBusy()) return null;
     for (let i = Math.max(0, last - WINDOW); i <= last; i++) if (!t.analyses.has(i)) return i;
+    // After the game, for the review: every position the game skipped.
+    if (this.reviewPending(t)) for (let i = 0; i <= last; i++) if (!t.analyses.has(i)) return i;
     return null;
   }
 
@@ -246,6 +279,7 @@ export class Explainer {
     if (this.wanted === index) this.wanted = null;
     this.resolve(index, a);
     this.judgeAndSettle(t);
+    this.maybeReview(t);
   }
 
   private resolve(index: number, a: Analysis | null) {
@@ -273,18 +307,19 @@ export class Explainer {
         t.pending.delete(ply);
         continue;
       }
-      const at = settledAt(facts, t.fens[ply], t.uci.slice(ply));
-      if (at === null) {
+      const settled = settledAt(facts, t.fens[ply], t.uci.slice(ply));
+      if (!settled) {
         // Not punished in time: the chance passed (or is still there, and then it stays unsaid).
-        if (moves > ply + facts.victim.at + 2) t.pending.delete(ply);
+        if (moves > ply + facts.victim.at + 3) t.pending.delete(ply);
         continue;
       }
       t.pending.delete(ply);
-      const punish = ply + at;
+      const punish = ply + settled.capture;
       const step = walk(t.fens[punish - 1], [t.uci[punish - 1]])[0];
-      story.punished = { san: t.san[punish - 1], numbered: numbered(t.fens[punish - 1], t.san[punish - 1]), by: step?.piece ?? "p" };
+      story.punished = { san: t.san[punish - 1], numbered: numbered(t.fens[punish - 1], t.san[punish - 1]), by: step?.piece ?? "p", at: settled.capture };
       // Only news: punished just now.
-      if (moves - punish <= FRESH_PLIES && this.now() - (t.arrived[punish - 1] ?? 0) <= FRESH_MS) this.tell(t, story);
+      const known = ply + settled.settled;
+      if (moves - known <= FRESH_PLIES && this.now() - (t.arrived[known - 1] ?? 0) <= FRESH_MS) this.tell(t, story);
     }
   }
 
@@ -342,6 +377,63 @@ export class Explainer {
       return;
     }
     say(plain);
+  }
+
+  /** A review is still to come for this game (it ended live, it's long enough, and she may talk). */
+  private reviewPending(t: Tracked): boolean {
+    if (t.endedAt === null || t.review.done) return false;
+    const ok =
+      this.deps.settings().review &&
+      this.deps.state().brain.settings.ownTalk !== "off" &&
+      t.uci.length >= REVIEW_MIN_PLIES &&
+      t.status !== "aborted" &&
+      t.status !== "noStart" &&
+      this.now() - t.endedAt <= REVIEW_GIVE_UP_MS;
+    if (!ok) t.review.done = true;
+    return ok;
+  }
+
+  /** The after-game review: once every position is analysed, a few seconds after the end, when she's quiet. */
+  private maybeReview(t: Tracked) {
+    if (this.game !== t || !this.reviewPending(t) || t.endedAt === null) return;
+    const now = this.now();
+    if (now < t.endedAt + REVIEW_DELAY_MS || now < t.review.tryAt) return;
+    const r = t.review;
+    if (!r.line) {
+      if (r.asked) return;
+      for (let i = 0; i < t.fens.length; i++) if (!t.analyses.has(i)) return;
+      const spoken = spokenReview(this.reviewInput(t));
+      const plain: SpeakRequest = { id: `review_${t.id}`, text: spoken.text, voice: spoken.voice, emotion: spoken.emotion, writer: "scripted", kind: "review" };
+      if (this.deps.settings().rephrase && this.deps.rephrase && (this.deps.canRephrase?.() ?? false)) {
+        r.asked = true;
+        void this.deps.rephrase(spoken).then((worded) => {
+          r.line = worded ? { ...plain, text: worded.text, emotion: worded.emotion, writer: "brain" } : plain;
+          this.maybeReview(t);
+        });
+        return;
+      }
+      r.line = plain;
+    }
+    if (this.deps.speak(r.line)) {
+      r.done = true;
+      this.deps.log.info(`Reviewed game ${t.id}: “${r.line.text}”`);
+    } else r.tryAt = now + REVIEW_RETRY_MS;
+  }
+
+  /** Her costliest bad move and her opponent's, for the review. */
+  private reviewInput(t: Tracked): ReviewInput {
+    let mine: { story: Story; drop: number } | null = null;
+    let theirs: { story: Story; drop: number } | null = null;
+    for (const s of t.stories.values()) {
+      const before = t.analyses.get(s.ply - 1);
+      const after = t.analyses.get(s.ply);
+      if (!before || !after) continue;
+      const drop = judgeMove(before.white, after.white, s.mover).drop;
+      if (s.trixie && (!mine || drop > mine.drop)) mine = { story: s, drop };
+      if (!s.trixie && (!theirs || drop > theirs.drop)) theirs = { story: s, drop };
+    }
+    const result = !t.winner ? "draw" : t.winner === t.trixie ? "win" : "loss";
+    return { result, mine: mine?.story ?? null, theirs: theirs?.story ?? null, seed: t.uci.length };
   }
 
   /** The analysis of position `index`, asked for now (ahead of the background work). */

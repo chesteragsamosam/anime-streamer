@@ -245,3 +245,67 @@ test("checkmate and stalemate are scored without the engine", () => {
   assert.deepEqual(terminalAnalysis("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")?.white, { cp: 0 });
   assert.equal(terminalAnalysis(fenAfter(["e4"])), null);
 });
+
+test("after the game she reviews it out loud, once, when she's quiet", async () => {
+  let now = 0;
+  let quiet = false;
+  const lines: SpeakRequest[] = [];
+  const s = setup(blunderEngine(), {
+    extra: {
+      now: () => now,
+      speak: (req) => {
+        if (!quiet) return false;
+        lines.push(req);
+        return true;
+      },
+    },
+  });
+  await s.play([...ITALIAN, "Ba6", "bxa6", "Bg5"]);
+  s.game.status = "resign";
+  s.game.winner = "black";
+  await settle(s.explainer);
+  assert.equal(lines.length, 0, "not straight away: her game-end line first");
+  now += 7_000;
+  await settle(s.explainer);
+  assert.equal(lines.length, 0, "she's still talking");
+  quiet = true;
+  now += 3_000;
+  await settle(s.explainer);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].kind, "review");
+  assert.equal(lines[0].id, "review_g1");
+  assert.equal(
+    lines[0].text,
+    "Time to learn from that game. My worst move was bishop to a6: it left my bishop on a6 hanging. Knight to d2 was better. And my opponent played it clean, respect.",
+  );
+  now += 10_000;
+  await settle(s.explainer);
+  assert.equal(lines.length, 1, "once");
+});
+
+test("no review when it's switched off, for an aborted or very short game, or a game not seen live", async () => {
+  const cases: [string, (s: ReturnType<typeof setup>) => void, string[]][] = [
+    ["switched off", (s) => (s.settings.review = false), [...ITALIAN, "Ba6", "bxa6"]],
+    ["aborted", (s) => (s.game.status = "aborted"), ["e4", "e5"]],
+    ["too short", (s) => (s.game.status = "resign"), ["e4", "e5", "Qh5"]],
+  ];
+  for (const [what, end, moves] of cases) {
+    let now = 0;
+    const s = setup(blunderEngine(), { extra: { now: () => now } });
+    await s.play(moves);
+    if (what !== "aborted" && what !== "too short") s.game.status = "resign";
+    end(s);
+    await settle(s.explainer);
+    now += 10_000;
+    await settle(s.explainer);
+    assert.deepEqual(s.said.filter((l) => l.kind === "review"), [], what);
+  }
+  // Started after the game was over (a restart): nothing to review.
+  let now = 0;
+  const late = setup(blunderEngine(), { extra: { now: () => now } });
+  late.game.status = "mate";
+  await late.play([...ITALIAN, "Ba6", "bxa6"]);
+  now += 10_000;
+  await settle(late.explainer);
+  assert.deepEqual(late.said, []);
+});
