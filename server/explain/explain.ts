@@ -2,6 +2,7 @@ import type { PieceSymbol } from "chess.js";
 import type { Emotion } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
 import { PIECE_NAME, moveWords, piecesWords, type LossFacts } from "./features";
+import { positionalSquares, positionalWords, type Positional } from "./positional";
 import { scoreText, whoIsBetter, type Side, type Verdict } from "./judge";
 
 /**
@@ -31,6 +32,8 @@ export interface Story {
   better?: { san: string; numbered: string };
   /** What the better move would have won (after the game only: "it missed a free bishop"). */
   missed?: { gain: number; won: PieceSymbol[]; lost: PieceSymbol[] };
+  /** A human reason when no material was lost ("it weakened my king"): after the game only. */
+  positional?: Positional;
 }
 
 /** What she says, plus what a rephrase may use (rephrase.ts). */
@@ -157,6 +160,9 @@ export function storyText(story: Story, names: Names, mode: "live" | "post"): st
     else if (atOnce && real) why = `it lost the ${victim} on ${f.victim.square}${by ? ` to ${by}` : ""}`;
     else if (f.tactic) why = `it walked into a ${f.tactic} and lost ${cost}${by ? ` (${by})` : ""}`;
     else why = `it lost ${cost}${by ? ` (${by})` : ""}`;
+  } else if (post && story.positional) {
+    const color = (s: Side) => (s === "white" ? "White" : "Black");
+    why = positionalWords(story.positional, `${color(story.mover)}'s`, color(story.mover === "white" ? "black" : "white"));
   }
   const better = post && story.better ? ` Better was ${story.better.numbered}.` : "";
   return `${head}${why ? `: ${why}` : ""}.${better}`;
@@ -221,6 +227,7 @@ function reviewWhy(s: Story, own: boolean): string | null {
   if (s.allowsMate) return "it allowed a forced mate";
   const missed = s.missed && (!f || s.missed.gain > f.net) ? s.missed : null;
   if (missed) return `it missed winning ${piecesWords(missed.won, missed.lost)}`;
+  if (!f && s.positional) return positionalWords(s.positional, own ? "my" : "their", own ? "them" : "me");
   if (!f || !f.lost.includes(f.victim.piece)) return null;
   const victim = `${own ? "my" : "their"} ${PIECE_NAME[f.victim.piece]}`;
   const atOnce = (s.punished?.at ?? f.victim.at) === 1;
@@ -245,7 +252,7 @@ export function spokenReview(i: ReviewInput): Spoken {
   const squares: string[] = [];
   const note = (s: Story, alt?: string) => {
     san.push(s.san, ...(alt ? [alt] : []));
-    squares.push(...squaresIn(s.san), ...squaresIn(alt ?? ""), ...(s.facts ? [s.facts.victim.square] : []));
+    squares.push(...squaresIn(s.san), ...squaresIn(alt ?? ""), ...(s.facts ? [s.facts.victim.square] : []), ...(s.positional ? positionalSquares(s.positional) : []));
   };
 
   if (!i.mine && !i.theirs) {

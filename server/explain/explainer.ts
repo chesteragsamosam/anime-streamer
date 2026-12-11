@@ -4,6 +4,7 @@ import type { UciScore } from "../engine/uci";
 import { evalReplyText, spokenReview, spokenStory, storyText, type Names, type ReviewInput, type Spoken, type Story } from "./explain";
 import { lossFacts, materialWords, missedGain, numbered, settledAt, walk } from "./features";
 import { moverOf, settledPosition } from "./fair-play";
+import { positionalReason } from "./positional";
 import { judgeMove, type Side } from "./judge";
 import type { Analysis, AnalysisEngine } from "./stockfish";
 
@@ -342,10 +343,13 @@ export class Explainer {
       better: bestStep && bestStep.uci !== played ? { san: bestStep.san, numbered: numbered(fenBefore, bestStep.san) } : undefined,
       missed: bestStep && bestStep.uci !== played ? (missedGain(fenBefore, before.pv) ?? undefined) : undefined,
     };
+    // No material story: look for a human reason (told after the game only).
+    if (!story.facts && !j.allowsMate && story.better) story.positional = positionalReason(fenBefore, played, before.pv, after.pv) ?? undefined;
     t.stories.set(ply, story);
     this.deps.log.info(
       `${story.numbered} (${story.trixie ? "Trixie" : "opponent"}) judged a ${j.verdict}: winning chance ${(j.before * 100).toFixed(0)}% → ${(j.after * 100).toFixed(0)}%` +
-        (story.facts ? `, loses ${story.facts.net} (${story.facts.victim.piece} on ${story.facts.victim.square})` : ""),
+        (story.facts ? `, loses ${story.facts.net} (${story.facts.victim.piece} on ${story.facts.victim.square})` : "") +
+        (story.positional ? `, ${story.positional.kind}` : ""),
     );
     // Only blunders that lose material are said out loud, once the board has punished them; the
     // rest wait for the end of the game (!eval).

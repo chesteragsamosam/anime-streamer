@@ -124,6 +124,13 @@ shows whether it's running.
   move was bishop to a6: it left my bishop on a6 hanging. Knight to d2 was better."). Stockfish
   first looks at any positions it skipped during the game. Not for aborted or very short games;
   skipped if the next game starts first.
+- **Why a move was bad, in human terms (after the game only):** when a mistake didn't lose
+  material, the review and the after-game `!eval` give a chess reason when one clearly shows:
+  a weakened king, doubled or isolated pawns, a passed pawn given away, a rook battery or an
+  open file handed over, the bishop pair given up, or lost development time ("My worst move was
+  pawn to g5: it weakened my king."). These are our own rules on the board, compared with
+  Stockfish's better line a few moves ahead; when nothing clear shows, it's just "a mistake".
+  Never during a game: describing weaknesses on the board could point the way.
 - **Gemini rewording (off by default):** puts the same facts in her own words. Its line is
   checked against the facts (no other moves or squares, no numbers, no engine talk, no
   advice) and the plain line is used if it fails. Only when her own talk is set to Gemini,

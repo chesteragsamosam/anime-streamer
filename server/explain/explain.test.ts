@@ -127,3 +127,18 @@ test("the after-game review of a clean game", () => {
   const r = spokenReview({ result: "draw", mine: null, theirs: bishopStory(false), seed: 0 });
   assert.equal(r.text, "Quick review of that draw. I didn't make a single real mistake. Their biggest slip was bishop to a6: it left their bishop on a6 hanging.");
 });
+
+test("a human reason for a slip with no material lost: after the game only", () => {
+  const slip = bishopStory(true, { san: "g4", numbered: "12.g4", verdict: "mistake", facts: null, punished: undefined, positional: { kind: "king", file: "g" } });
+  assert.equal(storyText(slip, NAMES, "live"), "12.g4 by Trixie was a mistake.", "live: nothing about the board");
+  assert.equal(storyText(slip, NAMES, "post"), "12.g4 by Trixie was a mistake: it weakened White's king, opening the g-file. Better was 7.Nbd2.");
+  const r = spokenReview({ result: "win", mine: slip, theirs: null, seed: 0 });
+  assert.equal(
+    r.text,
+    "Quick review of that win! My worst move was pawn to g4: it weakened my king, opening the g-file. Knight to d2 was better. And my opponent played it clean, respect.",
+  );
+  assert.equal(rephraseProblem(r.text, r.allow), null);
+  const theirs = spokenReview({ result: "loss", mine: null, theirs: { ...slip, trixie: false, positional: { kind: "passed", square: "d5" } }, seed: 0 });
+  assert.match(theirs.text, /Their biggest slip was pawn to g4: it gave me a passed pawn on d5\./);
+  assert.equal(rephraseProblem(theirs.text, theirs.allow), null);
+});
