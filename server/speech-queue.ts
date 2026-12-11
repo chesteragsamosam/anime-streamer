@@ -32,6 +32,22 @@ class SpeechQueue {
   /** Lines from a quick button (shared/quick.ts): they play before everything else that's waiting. */
   private readonly first = new Set<string>();
 
+  /** Which lines may be said right now; the others wait their turn (server/review-focus.ts). */
+  private mayPlay: (line: Speech) => boolean = () => true;
+
+  /**
+   * Sets which lines may be said right now (her after-game review first: server/review-focus.ts).
+   * A line that may not play yet stays in the queue, in its place, until it may.
+   */
+  gate(mayPlay: (line: Speech) => boolean) {
+    this.mayPlay = mayPlay;
+  }
+
+  /** Every second (server/index.ts): a line that had to wait goes as soon as it may. */
+  tick() {
+    this.pump();
+  }
+
   /** `text` may carry [audio tags]; they shape the voice and are hidden from the subtitle. */
   /** `approved`: a pre-written line (hard-coded chat replies) that goes straight out whatever its source. */
   /** `first`: plays next, as soon as the current line ends (after other `first` lines, in order). */
@@ -115,9 +131,12 @@ class SpeechQueue {
     }
   }
 
-  /** She's saying something, readying a line, or has one ready to go (lines awaiting approval don't count). */
+  /**
+   * She's saying something, readying a line, or has one ready to go. Lines awaiting approval don't
+   * count, nor do lines that have to wait (so her review isn't held up by what waits for it).
+   */
   isTalking(): boolean {
-    return Boolean(store.state.speaking || this.preparing || this.approved.length);
+    return Boolean(store.state.speaking || this.preparing || this.approved.some((s) => this.mayPlay(s)));
   }
 
   /** Something from `source` is being said, readied (its voice being made) or waiting to be said. */
@@ -155,9 +174,11 @@ class SpeechQueue {
 
   private pump() {
     if (store.state.speaking || this.preparing) return;
-    const next = this.approved.shift();
-    if (next) this.first.delete(next.id);
-    if (!next) return;
+    // The first line that may play now; the ones that have to wait keep their place.
+    const at = this.approved.findIndex((s) => this.mayPlay(s));
+    if (at === -1) return;
+    const [next] = this.approved.splice(at, 1);
+    this.first.delete(next.id);
     this.publish();
     // The dashboard setting at the moment she starts the line decides: her voice, or muted.
     const line: Speech = { ...next, output: store.state.speechOutput[outputKind(next.source)] };

@@ -8,6 +8,7 @@ import { positionalReason } from "./positional";
 import { playbackMs } from "../../shared/review-board";
 import { judgeMove, type Side } from "./judge";
 import type { Analysis, AnalysisEngine } from "./stockfish";
+import type { ReviewPhase } from "../review-focus";
 import type { ReviewedGame } from "./review-pgn";
 
 /**
@@ -447,6 +448,16 @@ export class Explainer {
   reviewing(): boolean {
     const t = this.game;
     return t !== null && this.reviewPending(t);
+  }
+
+  /**
+   * Where her review stands: still to start, on the board, or none. While there's one, she talks
+   * about nothing else (server/review-focus.ts).
+   */
+  reviewPhase(): ReviewPhase {
+    const t = this.game;
+    if (t === null || !this.reviewPending(t)) return "none";
+    return t.review.at >= 0 ? "onBoard" : "coming";
   }
 
   /** The review is over (or cut short): the board goes back to the game. */

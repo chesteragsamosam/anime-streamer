@@ -51,6 +51,7 @@ import { StockfishEngine } from "./explain/stockfish";
 import { BoardBanter } from "./explain/banter";
 import { Explainer, type SpeakRequest } from "./explain/explainer";
 import { appendReviewPgn, REVIEW_PGN_PATH } from "./explain/review-pgn";
+import { mayPlay } from "./review-focus";
 import { loadRephraseSystem, Rephraser } from "./explain/rephrase";
 import type { DialogueLine } from "../shared/dialogue";
 
@@ -319,6 +320,9 @@ const explainer = new Explainer({
 });
 store.on("change", () => explainer.sync());
 bot?.useExplainer(explainer);
+// Her after-game review comes first: until it's done she says nothing else (your lines aside), and
+// what comes up meanwhile (chat replies, alerts) waits its turn.
+speechQueue.gate((line) => mayPlay(line, explainer.reviewPhase()));
 
 const brain = new Brain({
   gemini,
@@ -335,7 +339,8 @@ const brain = new Brain({
   names: () =>
     [...new Set(["trixie", youtube?.handle, store.state.twitch.login])].filter((n): n is string => Boolean(n)),
   // Never a new reply while she's still talking or a line of hers is being written.
-  chatBusy: () => speechQueue.isBusyWith("chat") || speechQueue.isTalking() || ownTalk.writing(),
+  // Nor during her after-game review: chat gets its answers once she's done (nothing written to wait).
+  chatBusy: () => speechQueue.isBusyWith("chat") || speechQueue.isTalking() || ownTalk.writing() || explainer.reviewing(),
   say: (line) => speechQueue.enqueue({ ...line, source: "chat", writer: "brain" }),
   // Chat replies in hard-coded mode: pre-written, so they go straight out.
   scripted: (message, kind, first) => {
@@ -460,13 +465,16 @@ setInterval(() => {
   brain.tick();
   idleTalk.tick();
   explainer.sync();
+  // A line that waited for her review goes once it's done.
+  speechQueue.tick();
 }, 1_000).unref();
 
 // Growing the channel: subscribe after a win, a members invite now and then, a question when chat goes quiet.
 const engage = new Engage({
   settings: () => store.state.brain.settings,
   on: () => ownTalk.mode() !== "off",
-  quiet: () => !speechQueue.isTalking() && store.state.queue.length === 0 && !ownTalk.writing(),
+  // Nothing during her after-game review either.
+  quiet: () => !speechQueue.isTalking() && store.state.queue.length === 0 && !ownTalk.writing() && !explainer.reviewing(),
   busyGame: () => {
     const s = streamSituation();
     return s.kind === "game" && s.style === "moves";

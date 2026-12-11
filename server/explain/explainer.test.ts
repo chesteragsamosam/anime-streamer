@@ -281,6 +281,7 @@ async function reviewSetup() {
 test("after the game she goes through it on the board from the start, stopping at each important moment", async () => {
   const { clock, lines, boards, wait, explainer } = await reviewSetup();
   assert.equal(explainer.reviewing(), true, "the next game waits for the review");
+  assert.equal(explainer.reviewPhase(), "coming", "her game-end words still go; chat and alerts wait");
   assert.equal(lines.length, 0, "not straight away: her game-end line first");
   await wait(7_000);
   assert.equal(lines.length, 0, "she's still talking");
@@ -305,6 +306,7 @@ test("after the game she goes through it on the board from the start, stopping a
   await wait(3_000);
   assert.equal(lines.length, 1);
   assert.equal(lines[0].kind, "review");
+  assert.equal(explainer.reviewPhase(), "onBoard", "from now on, only the review");
   assert.equal(lines[0].text, "Time to learn from that game. I found one moment worth a look. Let's go from the start.");
   assert.equal(boards[0]?.frames[0].fen, fenAfter([]));
   assert.equal(boards[0]?.speech, lines[0].boardKey, "the board follows her line");
@@ -360,6 +362,7 @@ test("after the game she goes through it on the board from the start, stopping a
   await sayIt();
   assert.equal(boards.at(-1), null);
   assert.equal(explainer.reviewing(), false);
+  assert.equal(explainer.reviewPhase(), "none", "everything that waited may go now");
   await wait(60_000);
   assert.equal(lines.length, 4, "once");
 });
