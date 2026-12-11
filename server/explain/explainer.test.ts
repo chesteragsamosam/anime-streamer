@@ -173,7 +173,7 @@ test("!eval during the game: the position before Trixie's last move, never her n
   await play([...ITALIAN, "Ba6", "bxa6"]);
   assert.equal(
     await explainer.evalReply(),
-    "Stockfish at Trixie's last turn (move 7): +0.3, about level. Black is up a piece. Latest swing: 7.Ba6 by Trixie was a blunder: it left the bishop on a6 hanging, and 7...bxa6 took it.",
+    "Stockfish at Trixie's last turn (move 7): +0.3, about level. Black is up a bishop. Latest swing: 7.Ba6 by Trixie was a blunder: it left the bishop on a6 hanging, and 7...bxa6 took it.",
   );
 });
 
@@ -185,7 +185,7 @@ test("!eval before Trixie's first move, and after the game", async () => {
   game.status = "resign";
   assert.equal(
     await explainer.evalReply(),
-    "Stockfish on the final position: -4.2, Black is winning. Black is up a piece. Biggest swing: 7.Ba6 by Opponent was a blunder: it left the bishop on a6 hanging, and 7...bxa6 took it. Better was 7.Nbd2.",
+    "Stockfish on the final position: -4.2, Black is winning. Black is up a bishop. Biggest swing: 7.Ba6 by Opponent was a blunder: it left the bishop on a6 hanging, and 7...bxa6 took it. Better was 7.Nbd2.",
   );
 });
 

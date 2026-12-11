@@ -22,6 +22,7 @@ import { botColor, buildGameView, recordVs, replayMoves, resultFor, type Replaye
 import { openingFor } from "./openings";
 import { repertoireMove, signatureOf } from "./repertoire";
 import { judgeOpponentMove, judgeOwnMove, pickReaction, type Judgement } from "./move-judge";
+import { compensation, type Compensation } from "./compensation";
 import { pushEval, shouldAcceptDraw, shouldOfferDraw, shouldResign, toScore, type EvalPoint } from "./eval-policy";
 import { readNdjson } from "./ndjson";
 import { MoveCommentator } from "./move-comments";
@@ -139,6 +140,8 @@ interface Game {
   book: boolean;
   /** She already said her favorite-opening line this game. */
   favoriteSaid: boolean;
+  /** The material situation she last said she's down in but better ("my rook for their bishop"). */
+  compensationSaid?: string;
   finished: boolean;
   abort: AbortController;
 }
@@ -899,6 +902,9 @@ export class LichessBot {
       const turn = this.judgeTurn(g, ply, result);
       // Set before moving: Lichess may echo her move before the move request returns.
       if (turn.reaction) g.reactedPly = ply + 1;
+      // Down material but better, worked out on the position she's moving in.
+      const chosenLine = result.lines?.find((l) => l.pv[0] === result.move) ?? result.lines?.[0];
+      const comp = chosenLine && color ? compensation({ fen: replay.fen, side: color, pv: chosenLine.pv, score: chosenLine.score }) : null;
 
       const play = this.settings.play;
       const opponentClockMs = full.clock ? (color === "white" ? state.btime : state.wtime) : undefined;
@@ -924,6 +930,8 @@ export class LichessBot {
       // Remembered only once the move is in, so a retried move still judges the opponent's reply.
       if (turn.chosen) g.lastChosen = { ply, score: turn.chosen };
       if (turn.reaction) this.react(g, turn.reaction);
+      // A big reaction this move goes first; the material word can wait for her next move.
+      else if (comp) this.sayCompensation(g, ply, comp);
       if (offerDraw) {
         g.lastDrawOfferPly = ply;
         log.info("lichess", `Trixie offers a draw in game ${g.id}`);
@@ -1000,6 +1008,31 @@ export class LichessBot {
     // The explainer says blunders itself, with what happened, once the board has punished them.
     if (theirs && this.explainer?.ownsBlunders() && (theirs.trigger === "trixie_blunder" || theirs.trigger === "opponent_blunder")) theirs = null;
     return { reaction: pickReaction(own, theirs), chosen: chosen.score };
+  }
+
+  /**
+   * "I'm down the exchange: my rook for their bishop, but my position is better." Once per
+   * material situation per game, and only when she has room for it (it's not urgent).
+   */
+  private sayCompensation(g: Game, ply: number, c: Compensation) {
+    if (this.featuredId !== g.id || g.finished || g.compensationSaid === c.key) return;
+    if (store.state.moveComments === "off") return;
+    const line: DialogueLine = {
+      id: `material_${g.id}_${ply}`,
+      category: "game_reaction",
+      trigger: "material_compensation",
+      emotion: "confident",
+      text: c.text,
+      cooldownGroup: "material",
+      priority: 60,
+      enabled: true,
+      group: "material",
+    };
+    const filler = this.speakingFiller();
+    if (!ownTalk.say(line, "game", { asWritten: true })) return;
+    if (filler) speechQueue.stop();
+    g.compensationSaid = c.key;
+    log.info("lichess", `Material (${c.key}): “${c.text}”`);
   }
 
   /** Says the line for a big moment, if she has room for it. */

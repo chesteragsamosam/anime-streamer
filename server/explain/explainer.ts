@@ -2,13 +2,14 @@ import { Chess } from "chess.js";
 import type { Emotion, ExplainSettings, GameView, ReviewView, ServiceStatus, StreamState } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
 import { evalReplyText, reviewSteps, spokenStory, storyText, type Names, type ReviewInput, type ReviewMoment, type Spoken, type Story } from "./explain";
-import { lossFacts, materialWords, missedGain, numbered, settledAt, walk } from "./features";
+import { lossFacts, missedGain, numbered, settledAt, walk } from "./features";
 import { moverOf, settledPosition } from "./fair-play";
 import { positionalReason } from "./positional";
 import { playbackMs } from "../../shared/review-board";
 import { judgeMove, type Side } from "./judge";
 import type { Analysis, AnalysisEngine } from "./stockfish";
 import type { ReviewPhase } from "../review-focus";
+import { imbalance, imbalanceAbout } from "../../shared/material";
 import type { ReviewedGame } from "./review-pgn";
 
 /**
@@ -406,7 +407,8 @@ export class Explainer {
     if (!t.live || t.told.has(story.ply) || !this.deps.settings().reactions) return;
     if (s.moveComments === "off" || s.brain.settings.ownTalk === "off") return;
     const from = t.uci[story.ply - 1].slice(0, 2);
-    const spoken = spokenStory(story, from);
+    // The board as it is now: where the material stands after the punishment.
+    const spoken = spokenStory(story, from, t.fens.at(-1));
     if (!spoken) return;
     t.told.add(story.ply);
     const id = `explain_${t.id}_${story.ply}`;
@@ -660,8 +662,8 @@ export class Explainer {
 
     const fen = t.fens[index];
     const label = live ? `at Trixie's last turn (move ${Number(fen.split(" ")[5]) || 1})` : "on the final position";
-    const material = materialWords(t.fens[moves], "white");
-    const materialText = material.diff === 0 ? "material is level" : `${material.diff > 0 ? "White" : "Black"} is ${material.words.replace(/^(?:up|down) /, "up ")}`;
+    // The pieces, not just points: "White has a queen for a rook", "Black is up a knight".
+    const materialText = imbalanceAbout(imbalance(t.fens[moves], "white"), "White", "Black");
     const story = live ? this.latestTold(t) : this.biggestSwing(t);
     return evalReplyText({
       mode: live ? "live" : "post",

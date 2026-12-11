@@ -65,6 +65,21 @@ test("her opponent's punished blunder", () => {
   assert.equal(rephraseProblem(s.text, s.allow), null);
 });
 
+test("after the punishment she says where the material stands, when it's a real mix", () => {
+  // Trixie is Black here; say the trades left her with a queen against a rook.
+  const s = spokenStory(bishopStory(false), "c4", "4k2q/8/8/8/8/8/8/R3K3 w - - 0 1");
+  assert.ok(s);
+  assert.equal(s.text, "Oh, yes! Their bishop to a6 was a blunder: nothing guarded the bishop there, so I took it. Now I have a queen for a rook.");
+  assert.ok(s.facts.some((f) => f.includes("I have a queen for a rook")), "a rewording keeps it");
+  assert.equal(rephraseProblem(s.text, s.allow), null);
+  // Her own blunder: from her side, down material.
+  const own = spokenStory(bishopStory(true), "c4", "4k2q/8/8/8/8/8/8/R3K3 w - - 0 1");
+  assert.match(own?.text ?? "", /Now I'm down material: my queen for their rook\.$/);
+  // Just a piece up (what the cost already said): nothing more.
+  const plain = spokenStory(bishopStory(false), "c4", after(`${ITALIAN} Ba6 bxa6`));
+  assert.equal(plain?.text, "Oh, yes! Their bishop to a6 was a blunder: nothing guarded the bishop there, so I took it.");
+});
+
 test("nothing is said before the punishment, or for a small loss", () => {
   assert.equal(spokenStory(bishopStory(true, { punished: undefined }), "c4"), null);
   const small = lossFacts(after("e4 e5 Nf3 d6"), "f3e5", uci(after("e4 e5 Nf3 d6 Nxe5"), "dxe5 Qh5 Nf6 Qxe5+ Be7"));

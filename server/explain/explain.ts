@@ -4,6 +4,7 @@ import type { UciScore } from "../engine/uci";
 import { PIECE_NAME, fenAfter, materialWords, moveWords, piecesWords, walk, type LossFacts } from "./features";
 import { positionalSquares, positionalWords, type Positional } from "./positional";
 import { scoreText, whoIsBetter, type Side, type Verdict } from "./judge";
+import { imbalance, imbalanceSpoken, isMixed, piecesList } from "../../shared/material";
 
 /**
  * Rule-based explanations: engine facts turned into plain words. Two kinds:
@@ -63,9 +64,11 @@ const squaresIn = (san: string) => san.match(/[a-h][1-8]/g) ?? [];
 
 /**
  * Her line about a punished blunder, hers or her opponent's. Null when there's no material story
- * to tell (then nothing is explained out loud). `from` is the square the bad move left.
+ * to tell (then nothing is explained out loud). `from` is the square the bad move left. `board`:
+ * the position now; when the material is a real mix ("a queen for a rook") she says where that
+ * leaves her, which the overlay's capture rows already show, so it's fair to say live.
  */
-export function spokenStory(story: Story, from: string): Spoken | null {
+export function spokenStory(story: Story, from: string, board?: string): Spoken | null {
   const f = story.facts;
   // Out loud only a real loss of at least the exchange, where the piece that fell is part of it.
   if (!f || !story.punished || f.net < 2 || !f.lost.includes(f.victim.piece)) return null;
@@ -116,12 +119,16 @@ export function spokenStory(story: Story, from: string): Spoken | null {
   }
 
   const whose = own ? "My" : "Their";
-  const text = `${opener} ${whose} ${moved} was ${verdict}: ${why}`;
+  const trixieSide: Side = own ? story.mover : story.mover === "white" ? "black" : "white";
+  const now = board ? imbalance(board, trixieSide) : null;
+  const where = now && isMixed(now) ? imbalanceSpoken(now) : null;
+  const text = `${opener} ${whose} ${moved} was ${verdict}: ${why}${where ? ` Now ${where}.` : ""}`;
   const facts = [
     `${own ? "Your" : "Your opponent's"} move ${story.san} (${moved}) was ${verdict}.`,
     fact,
     `That was answered by ${story.punished.san} (${moveWords(story.punished.san)}), already played.`,
     ...(f.lost.length ? [`${own ? "You" : "Your opponent"} lost ${cost} with it.`] : []),
+    ...(where ? [`The material on the board now, in your words: "${where}".`] : []),
   ];
   const squares = [...new Set([...squaresIn(story.san), ...squaresIn(story.punished.san), sq, from])];
   return { text, voice, emotion, facts, allow: { san: [story.san, story.punished.san], squares } };
@@ -309,7 +316,11 @@ function lineEnd(fenBefore: string, endFen: string, score: UciScore): string {
   if (!better.side) return "and it's about level";
   const now = better.words.replace(" is ", " is now ");
   const material = materialWords(endFen, better.side);
-  return material.diff > 0 && material.diff > materialWords(fenBefore, better.side).diff ? `${now}, ${material.words}` : now;
+  if (!(material.diff > 0 && material.diff > materialWords(fenBefore, better.side).diff)) return now;
+  // Name the pieces when it's a real mix: "Black is now winning, with a queen for a rook."
+  const mix = imbalance(endFen, better.side);
+  if (!isMixed(mix)) return `${now}, ${material.words}`;
+  return `${now}, with ${piecesList(mix.mine)} for ${piecesList(mix.theirs)}`;
 }
 
 /**
