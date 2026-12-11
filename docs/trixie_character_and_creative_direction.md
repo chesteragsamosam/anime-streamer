@@ -8,6 +8,7 @@ This document is the portable creative brief for Trixie. It is kept in the repos
 - The detailed speech and scheduling rules live in [`trixie_dialogue_and_behavior_spec.md`](trixie_dialogue_and_behavior_spec.md).
 - This document gathers the creative direction and stable decisions that should guide art, audio, stream presentation, and future agent work.
 - Do not treat a creative suggestion as an implemented feature or a finalized track. Check the repository and asset files before claiming something exists.
+- Notion's **Trixie VTuber Overview** records the broader project context; this file is the portable creative brief for agents working directly in the repository.
 
 ## Character identity
 
@@ -44,15 +45,31 @@ Do not revert to older community names such as “darlings” or “Little Trixl
 
 ## Visual direction
 
-### Avatar
+### Canonical character design
 
-The established avatar direction is:
+Trixie's approved anime/VTuber appearance has these defining features:
 
-- Japanese anime illustration style.
-- Short white hair.
-- Striking, piercing blue eyes.
-- Cute, confident expression with a cool and slightly fierce presence.
-- Non-sexualized styling and presentation.
+- **Hair shape and base color:** short, soft, slightly tousled pure-white hair. White must remain the dominant hair color.
+- **Icy-blue hair highlights:** clearly visible, intentionally colored blue strands woven into selected sections, especially around the bangs, side locks, and tips. These must look like actual dyed/colored hair strands, not merely blue lighting, reflections, or environmental color spill. Subtle white-to-pale-blue gradients are welcome.
+- **Permanent ahoge (アホ毛):** one distinctive, slightly curved strand of hair sticking upward from the crown. This is a permanent signature feature, not an optional hairstyle variation. It must remain visible and consistent across illustrations. A subtle icy-blue accent at its tip is optional.
+- **Eyes:** sharp, piercing, crystal-clear icy-blue eyes that convey intelligence, confidence, and determination.
+- **Clothing:** a simple, slightly oversized, modest white shirt. Keep the styling casual, clean, and non-revealing.
+- **Expression:** cute but confident, with expressive eyes. A knowing or confident little smirk is a fitting signature expression.
+- **Overall impression:** an adorable but formidable chess enthusiast: cool-headed and analytical, with a playful, competitive, slightly aggressive edge.
+
+### Palette and rendering
+
+- Core palette: pure white, icy blue, pale sky blue, and cool blue-gray.
+- Keep white dominant in the hair and clothing; blue is the defining accent.
+- Use polished Japanese anime illustration, clean line art, expressive detailed eyes, natural hair volume, and refined cel shading/soft gradients.
+- Keep the atmosphere cool, clean, and sophisticated. “Icy blue” describes the color identity, not a requirement for snow, frost, ice crystals, or an ice-princess theme.
+- Maintain the same hair silhouette, recognizable blue-highlight placement, permanent ahoge, eye color, and clothing across character sheets, expressions, poses, thumbnails, and future VTuber artwork.
+
+### Character-generation prompt baseline
+
+Use this as the concise baseline when prompting an image model:
+
+> Create a polished Japanese anime-style VTuber character named Trixie, a cute, intelligent, cool-headed, slightly sarcastic, and playfully aggressive chess girl. She has short, soft, slightly tousled pure-white hair with clearly visible icy-blue colored highlights woven into selected strands, especially around her bangs, side locks, and tips. White remains the dominant hair color; the blue accents must look like intentional hair coloring, not lighting reflections. Include one permanent, distinctive, slightly curved ahoge strand sticking upward from the crown; keep it clearly visible in every depiction. Give her sharp, piercing crystal-icy-blue eyes and a cute, confident face with a subtle knowing smirk. She wears a simple, slightly oversized, modest white shirt. Use a cool palette of white, icy blue, pale sky blue, and cool blue-gray. Premium Japanese anime character illustration, polished VTuber concept art, expressive eyes, natural hair volume, refined cel shading, clean cool-toned lighting. Youthful adult appearance, non-sexualized, no revealing clothing, no unnecessary fantasy accessories. Her visual impression is adorable but formidable, like a chess prodigy who is calm until competition brings out her fierce confidence.
 
 ### Stream room and background
 
@@ -120,23 +137,32 @@ Treat these as existing assets, not proof that they are assigned to specific pla
 When creating or changing Trixie's art, music, prompts, dialogue, stream scenes, or overlays:
 
 1. Read this document and [`server/brain/persona.md`](../server/brain/persona.md) first.
-2. Preserve the cool blue, simple-bedroom visual direction and the non-sexualized character presentation.
-3. Keep audio and visuals consistent with her cool, confident, cute, witty, competitive personality.
-4. Address the community as “chess friends” when speaking to the group.
-5. Keep voice clear above background music.
-6. Do not invent implementation status. Verify code and assets before saying a feature or track is active.
-7. If a new creative decision changes an established direction, update this document and the relevant source file in the same change, and explain the decision in the commit message.
+2. Preserve the canonical character design: short dominant-white hair, clearly visible icy-blue colored highlights, the permanent curved ahoge, piercing icy-blue eyes, and a modest oversized white shirt.
+3. Preserve the cool blue, simple-bedroom visual direction and the non-sexualized character presentation.
+4. Keep audio and visuals consistent with her cool, confident, cute, witty, competitive personality.
+5. Address the community as “chess friends” when speaking to the group.
+6. Keep voice clear above background music.
+7. Do not invent implementation status. Verify code and assets before saying a feature or track is active.
+8. If a new creative decision changes an established direction, update this document and the relevant source file in the same change, and explain the decision in the commit message.
 
 ## Decision status
 
 **Established direction**
 - Trixie's core personality and chess identity, as defined in `server/brain/persona.md`.
 - Community address: “chess friends.”
-- Short white hair, blue eyes, Japanese anime style, cute and non-sexualized presentation.
+- Japanese anime style and cute, non-sexualized presentation.
+- Short, soft, slightly tousled pure-white hair with clearly visible, intentionally colored icy-blue highlights, especially in the bangs, side locks, and tips.
+- One permanent, slightly curved ahoge strand sticking upward from the crown.
+- Piercing crystal-icy-blue eyes.
+- Simple, slightly oversized, modest white shirt.
+- Cool white / icy-blue / pale-sky-blue / cool-blue-gray palette.
 - Simple bedroom-style stream background, cool/icy-blue tone without a frosty treatment, no built-in panels.
 - Music should have a coherent cool, confident, playful identity that matches Trixie.
 
 **Still open to creative development**
+- Exact placement pattern and relative amount of blue highlights, provided they remain clearly visible and white remains dominant.
+- Whether the ahoge tip uses a subtle blue accent.
+- Exact facial-expression variants and pose library, while preserving the canonical design.
 - Exact genre, instrumentation, tempo, key, and production references for the main theme.
 - Final assignment of each existing music file to a stream state.
 - Whether music changes automatically in response to game or stream events.
