@@ -101,6 +101,43 @@ The `.env` values `ACCEPT_SPEEDS`, `ACCEPT_RATED`, `ACCEPT_CASUAL` and `ENGINE_S
 only fill in these settings until you first press Save. The W/L/D count
 is for the current session. If the server restarts mid-game, she picks the game back up.
 
+## Move explanations (Stockfish, optional)
+
+Patricia still picks every move. A separate Stockfish runs next to her only to explain moves
+on stream, and nothing it finds goes back into her moves, her draws or her resigning. It is kept
+small so Patricia isn't slowed: 1 thread, 16 MB hash, 250 ms per position, lower CPU priority,
+and it waits whenever Patricia is thinking.
+
+Setup: put `stockfish.exe` in `engine/` (see `engine/README.md`) or set `STOCKFISH_PATH`.
+Without it everything works as before. The "Stockfish explainer" light in the control room
+shows whether it's running.
+
+- **Blunder reactions:** when a move loses at least two points of material and the board
+  has actually punished it, Trixie says what happened, for her blunders and her opponent's:
+  "Ouch. My bishop to a6 was a blunder: nothing guarded my bishop there, and they took it."
+- **`!eval`:** Stockfish's score in numbers and words, the material, and the latest punished
+  blunder. During a game the score is for the position before Trixie's last move (the same
+  moment as the eval bar). After the game it's the final position, the biggest mistake and
+  the move Stockfish preferred. If Stockfish is missing or slow, the old reply goes out.
+- **Gemini rewording (off by default):** puts the same facts in her own words. Its line is
+  checked against the facts (no other moves or squares, no numbers, no engine talk, no
+  advice) and the plain line is used if it fails. Only when her own talk is set to Gemini,
+  through the speech queue's approval and the spend guard.
+- **Switches** (Move comments panel, "Explaining moves"): blunder reactions, `!eval`,
+  Gemini rewording.
+
+**Fair play (Lichess).** The opponent may be watching, so during a game nothing she says or
+shows may help either side find a move: only moves already played are explained, and a
+blunder only after it was punished. Never the best move, a threat, a hanging piece or a mate
+count for the position on the board. Better moves and missed chances only after the game. The
+same check stops Gemini chat replies and her own talk from naming unplayed moves or giving
+advice during a game, and persona.md has the matching rule.
+
+Try it offline (no stream, nothing paid): `pnpm explain` plays a sample game through the
+real Stockfish and prints what she'd say. `pnpm explain -- --moves "e4 e5 Nf3 …"` or
+`--pgn game.pgn` for your own game, `--trixie black` for her colour, `--eval` to show `!eval`
+after every move, `--log` for the judging behind it.
+
 ## YouTube
 
 1. In the [Google Cloud console](https://console.cloud.google.com/) create a project, enable
@@ -211,7 +248,7 @@ What it does:
 
 Game talk still comes from the voiced dialogue library, not Gemini.
 
-Run `pnpm test` for the unit tests (the engine test is skipped if Patricia isn't installed).
+Run `pnpm test` for the unit tests (the engine tests are skipped if Patricia or Stockfish isn't installed).
 
 ## Info bar (under the board)
 
@@ -311,11 +348,12 @@ server/brain/persona.md Trixie's personality (Gemini system prompt)
 server/brain            Gemini client, chat filter, reply checks, chat replies
 shared/types.ts         types shared by server and browser
 public/avatar           PNGtuber art (see its README)
-engine/                 patricia.exe (git-ignored)
+engine/                 patricia.exe, stockfish.exe (git-ignored)
 server/engine           Patricia UCI wrapper
+server/explain          Stockfish explainer: judges moves, explains blunders, !eval (never plays)
 server/lichess          Lichess bot: event stream, challenges, game loop, viewer queue
 server/twitch           Twitch sign-in, EventSub chat/alerts, !commands, chat replies
-scripts/                one-off tools (Lichess bot upgrade)
+scripts/                one-off tools (Lichess bot upgrade, `pnpm explain`)
 ```
 
 Brand: CAISSA "Board Core": Outfit, navy, Trust Blue, Signal Cyan.
