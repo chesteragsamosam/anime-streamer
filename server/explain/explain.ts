@@ -1,3 +1,4 @@
+import { pawnieWords } from "../../shared/pawnie";
 import type { Highlight } from "./highlight";
 import { Chess, type PieceSymbol } from "chess.js";
 import type { BoardArrow, Emotion, ReviewFrame } from "../../shared/types";
@@ -132,7 +133,7 @@ export function spokenStory(story: Story, from: string, board?: string): Spoken 
     ...(where ? [`The material on the board now, in your words: "${where}".`] : []),
   ];
   const squares = [...new Set([...squaresIn(story.san), ...squaresIn(story.punished.san), sq, from])];
-  return { text, voice, emotion, facts, allow: { san: [story.san, story.punished.san], squares } };
+  return { text: pawnieWords(text), voice, emotion, facts, allow: { san: [story.san, story.punished.san], squares } };
 }
 
 /** "Trixie" or the opponent's name, for chat. */
@@ -341,7 +342,7 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
   const last = fens.length - 1;
   const at = (ply: number): ReviewFrame => ({ fen: fens[ply]!, lastMove: i.moves[ply - 1], arrows: [], marks: [] });
   const plain = (text: string, facts: string[], san: string[] = [], squares: string[] = [], numbers: number[] = []): Spoken => ({
-    text,
+    text: pawnieWords(text),
     voice,
     emotion,
     facts,
@@ -388,7 +389,7 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
       const base = m.ply - 1;
       const first = m.line[0]!;
       walkTo(pos, base, `Review · to move ${moveNo(first.before)}`);
-      const words = m.line.map(step => moveWords(step.san));
+      const words = m.line.map(step => pawnieWords(moveWords(step.san)));
       const title = `Move of the Game · ${moveNo(first.before)}${first.color === "white" ? "." : "..."} ${first.san}`;
       const rookSacrifice = m.sacrifice === "r" && first.color === i.names.trixie;
       const opening = rookSacrifice
@@ -422,7 +423,7 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
     const red: BoardArrow = { from: played.slice(0, 2), to: played.slice(2, 4), color: "red" };
     const start: ReviewFrame = { ...at(base), arrows: [red] };
     const lineFens = line.map(fenAfter);
-    const words = line.map((step) => moveWords(step.san));
+    const words = line.map((step) => pawnieWords(moveWords(step.san)));
     const frames: ReviewFrame[] = [
       start,
       ...line.map((step, j) => ({ fen: lineFens[j]!, lastMove: step.uci, arrows: [], marks: [], cue: j === 0 ? `after ${words[j]}` : words[j] })),

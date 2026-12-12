@@ -1,3 +1,4 @@
+import { pawnieWords } from "../../shared/pawnie";
 import { readFileSync } from "node:fs";
 import { DIALOGUE_GROUPS, type DialogueLine } from "../../shared/dialogue";
 import { stripTags } from "../../shared/voice";
@@ -207,7 +208,7 @@ export class BrainTalk {
       if (this.deps.state().brain.settings.ownTalk !== "brain") return; // switched while Gemini was writing
       if (this.now() - asked > MAX_AGE_MS[source]) return this.deps.log.info(`Line for “${line.group}” came too late; dropped`);
       this.deps.read?.(asked);
-      this.deps.say({ text, emotion: result.ok ? result.line.emotion : "neutral", filler: fillerKind(line.id, source) });
+      this.deps.say({ text: pawnieWords(text, state), emotion: result.ok ? result.line.emotion : "neutral", filler: fillerKind(line.id, source) });
       this.deps.log.info(`Wrote for “${line.group}”: “${text}”`);
     } catch (err) {
       const detail = geminiErrorText(err, gemini.model);

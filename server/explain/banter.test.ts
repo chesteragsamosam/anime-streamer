@@ -30,9 +30,9 @@ test("the bishop pair, then doubled pawns, after ...dxc6", () => {
   assert.equal(pair?.own, false);
   assert.equal(pair?.text, "You've got the bishop pair now. Fine, enjoy them.");
   const doubled = boardMoment(before, "d7c6", "white", 0, { ...ALL, bishops: false });
-  assert.deepEqual([doubled?.topic, doubled?.own, doubled?.text], ["pawns", false, "Doubled pawns for you! Cute."]);
+  assert.deepEqual([doubled?.topic, doubled?.own, doubled?.text], ["pawns", false, "Doubled pawnies for you! Cute."]);
   // From Black's side the same move is about her own pawns.
-  assert.equal(boardMoment(before, "d7c6", "black", 1, { ...ALL, bishops: false })?.text, "Okay, doubled pawns. It's a style choice.");
+  assert.equal(boardMoment(before, "d7c6", "black", 1, { ...ALL, bishops: false })?.text, "Okay, doubled pawnies. It's a style choice.");
   assert.equal(boardMoment(before, "d7c6", "white", 0, { pawns: false, bishops: false, rooks: true }), null);
 });
 
@@ -123,7 +123,7 @@ test("a moment she can't say because she's talking is let go, and doesn't use up
   assert.equal(r.said.length, 0, "the doubled pawns were old news");
   r.play([...EXCHANGE, "dxc6", "O-O", "Bg4", "h3", "Bxf3", "gxf3"]);
   assert.equal(r.said.length, 1, "her doubled pawns: said at once, the missed moment didn't count");
-  assert.match(r.said[0].text, /^(Doubled pawns\? Fine|Okay, doubled pawns|My pawns are stacking up)/);
+  assert.match(r.said[0].text, /^(Doubled pawnies\? Fine|Okay, doubled pawnies|My pawnies are stacking up)/);
 });
 
 test("a new game starts fresh", () => {

@@ -329,12 +329,12 @@ test("after the game she goes through it on the board from the start, stopping a
   assert.equal(lines.length, 2);
   assert.equal(
     lines[1].text,
-    "Move 7, my bishop to a6: a blunder. After bishop to a6, pawn takes a6, bishop to g5, bishop to b6, knight to d2, Black is now winning, up a piece.",
+    "Move 7, my bishop to a6: a blunder. After bishop to a6, pawnie takes a6, bishop to g5, bishop to b6, knight to d2, Black is now winning, up a piece.",
   );
   assert.equal(boards[2]?.speech, lines[1].boardKey);
   assert.deepEqual(
     boards[2]!.frames.map((f) => f.cue),
-    [undefined, "after bishop to a6", "pawn takes a6", "bishop to g5", "bishop to b6", "knight to d2"],
+    [undefined, "after bishop to a6", "pawnie takes a6", "bishop to g5", "bishop to b6", "knight to d2"],
   );
 
   // Never heard (her line went missing, or waits for approval): the board moves on after a while.

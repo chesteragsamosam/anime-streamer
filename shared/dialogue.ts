@@ -10,6 +10,7 @@
  * differs from the group's). Scheduling code reads this data and needs no change.
  */
 
+import { pawnieWords } from "./pawnie";
 import type { Emotion } from "./types";
 import { faceFor, IMPORTED_MODEL, stripTags, type VoiceClip } from "./voice";
 
@@ -124,7 +125,7 @@ function group(meta: Omit<DialogueGroup, "lines">, rows: Row[]): DialogueGroup {
       category: meta.category,
       trigger: trigger ?? meta.trigger,
       emotion,
-      text,
+      text: pawnieWords(text),
       cooldownGroup: meta.cooldownGroup ?? meta.id,
       priority: meta.priority,
       enabled: true,
@@ -141,19 +142,22 @@ function group(meta: Omit<DialogueGroup, "lines">, rows: Row[]): DialogueGroup {
 function scripted(meta: Omit<DialogueGroup, "lines">, rows: [number: number, title: string, script: string][]): DialogueGroup {
   return {
     ...meta,
-    lines: rows.map(([n, title, script]) => ({
-      id: `${meta.id}_${String(n).padStart(3, "0")}`,
-      category: meta.category,
-      trigger: meta.trigger,
-      emotion: /^\[([^\]]+)\]/.exec(script)?.[1].trim().toLowerCase() ?? "neutral",
-      text: stripTags(script),
-      script,
-      title: title || undefined,
-      cooldownGroup: meta.cooldownGroup ?? meta.id,
-      priority: meta.priority,
-      enabled: true,
-      group: meta.id,
-    })),
+    lines: rows.map(([n, title, raw]) => {
+      const script = pawnieWords(raw);
+      return {
+        id: `${meta.id}_${String(n).padStart(3, "0")}`,
+        category: meta.category,
+        trigger: meta.trigger,
+        emotion: /^\[([^\]]+)\]/.exec(script)?.[1].trim().toLowerCase() ?? "neutral",
+        text: stripTags(script),
+        script,
+        title: title || undefined,
+        cooldownGroup: meta.cooldownGroup ?? meta.id,
+        priority: meta.priority,
+        enabled: true,
+        group: meta.id,
+      };
+    }),
   };
 }
 
@@ -1508,6 +1512,8 @@ export function lineClips<C extends ClipLike>(clips: C[], voiceId: string): Map<
   for (const c of usable) {
     // These audience lines kept their IDs when the community nickname changed.
     if (c.lineId && /^(intro|outro|grow_sub|grow_member|grow_ask)_/.test(c.lineId) && /\bdarlings?\b/i.test(c.script)) continue;
+    // A saved recording can predate a nickname change even when the line ID matches.
+    if (c.lineId && /\bpawnies?\b/i.test(dialogueLine(c.lineId)?.text ?? "") && pawnieWords(c.script) !== c.script) continue;
     if (c.lineId && !byLine.has(c.lineId)) byLine.set(c.lineId, c);
     if (!byScript.has(c.script)) byScript.set(c.script, c);
   }

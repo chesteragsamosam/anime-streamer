@@ -1,3 +1,4 @@
+import { pawnieWords } from "../../shared/pawnie";
 import { readFileSync } from "node:fs";
 import { stripTags } from "../../shared/voice";
 import type { BrainView, Emotion, RewriteResult, ServiceStatus, SpeechLength, StreamState } from "../../shared/types";
@@ -232,7 +233,7 @@ export class Rewriter {
       this.deps.patch({ calls: view.calls + 1, tokensIn: view.tokensIn + result.usage.tokensIn, tokensOut: view.tokensOut + result.usage.tokensOut });
       this.deps.service({ state: "ok", detail: `${gemini.model} · answered in ${((now() - asked) / 1000).toFixed(1)} s` });
       if (!result.ok) return { ok: false, error: `${providerName(gemini.model)} gave nothing usable (${result.reason}). Try rewording it.` };
-      const text = tidyDraft(result.line.text);
+      const text = pawnieWords(tidyDraft(result.line.text), this.deps.state());
       if (!stripTags(text)) return { ok: false, error: `${providerName(gemini.model)} gave nothing usable. Try rewording it.` };
       // The mood you picked is her face too, whatever the brain answered.
       const emotion = mood ?? result.line.emotion;

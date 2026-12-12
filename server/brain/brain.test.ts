@@ -641,3 +641,17 @@ test("chat and banter share a conversational voice and preserve the chess bounda
   assert.doesNotMatch(first, /subscribe/);
   assert.doesNotMatch(chatPrompt(state(), msg("And blitz?"), 2000), /FIRST TIME/);
 });
+
+test("Brain speaks the nickname without changing the addressee, viewer text or opening", async () => {
+  const r = rig({ result: { ok: true, line: {
+    text: "Pawn Storm, I lost a pawn in the Queen’s Pawn Game. Two pawns, actually.",
+    emotion: "sad",
+  }, usage: { tokensIn: 10, tokensOut: 5 } } });
+  const m = msg("Trixie, a pawn?", { displayName: "Pawn_Storm" });
+  r.brain.onChat(m);
+  await settle();
+  assert.deepEqual(r.said, [{
+    text: "Pawn Storm, I lost a pawnie in the Queen’s Pawn Game. Two pawnies, actually.",
+    emotion: "sad", replyTo: { id: m.id, displayName: m.displayName, text: m.text },
+  }]);
+});

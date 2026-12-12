@@ -261,3 +261,11 @@ test("a game moment asks for chess culture by its group, and it goes in the requ
   assert.deepEqual(asks[0].moments, [blunder.group]);
   assert.match(prompt, /CHESS CULTURE \(test\)\n\nSay something fresh/);
 });
+
+test("own talk changes only her words, preserving quotes and names", async () => {
+  const text = '[happy] PawnStorm, “Pawns are the soul of chess.” My pawn agrees.';
+  const r = setup(async () => ({ ok: true, line: { text, emotion: "happy" }, usage }));
+  r.t.write(line("funny_001"), "idle");
+  await settle();
+  assert.equal(r.said[0].text, text.replace("My pawn", "My pawnie"));
+});

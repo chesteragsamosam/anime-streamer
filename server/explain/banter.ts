@@ -26,12 +26,12 @@ export interface BanterMoment {
 /** Lines per moment, hers first and her opponent's second. No squares, no moves: nothing to point the way. */
 const LINES: Record<string, [string[], string[]]> = {
   doubled: [
-    ["Doubled pawns? Fine. They keep each other company.", "Okay, doubled pawns. It's a style choice.", "My pawns are stacking up. Cozy."],
-    ["Doubled pawns for you! Cute.", "Ooh, your pawns are doubled. Love that for you.", "Your pawns are stacking up. How sweet."],
+    ["Doubled pawnies? Fine. They keep each other company.", "Okay, doubled pawnies. It's a style choice.", "My pawnies are stacking up. Cozy."],
+    ["Doubled pawnies for you! Cute.", "Ooh, your pawnies are doubled. Love that for you.", "Your pawnies are stacking up. How sweet."],
   ],
   isolated: [
-    ["Aw, one of my pawns is all alone now. Stay strong, little guy.", "Lonely pawn on my side. I'll visit it later."],
-    ["One of your pawns is all alone now. Poor thing.", "Aw, you've got a lonely pawn. Should I send it a card?"],
+    ["Aw, one of my pawnies is all alone now. Stay strong, little guy.", "Lonely pawnie on my side. I'll visit it later."],
+    ["One of your pawnies is all alone now. Poor thing.", "Aw, you've got a lonely pawnie. Should I send it a card?"],
   ],
   bishops: [
     ["I've got the bishop pair now. Two bishops, double the sparkle.", "The bishop pair is mine. Very elegant of me."],

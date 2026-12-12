@@ -156,11 +156,11 @@ test("the after-game review goes through the game from the start, stopping at ev
     [
       "Okay, let's review that one. I found two moments worth a look. Let's go from the start.",
       "(board: Review · to move 7, 12 moves)",
-      "Move 7, my bishop to a6: a blunder. After bishop to a6, pawn takes a6, bishop to g5, Black is now winning, up a piece.",
+      "Move 7, my bishop to a6: a blunder. After bishop to a6, pawnie takes a6, bishop to g5, Black is now winning, up a piece.",
       "(board: Review · 7.Ba6?? · Trixie · 1 of 2, 3 moves)",
       "It left my bishop on a6 hanging. Knight to d2 was better.",
       "(board: Review · to move 8, 3 moves)",
-      "Move 8, their pawn to h6: a mistake. After pawn to h6, knight to c4, White is now slightly better.",
+      "Move 8, their pawnie to h6: a mistake. After pawnie to h6, knight to c4, White is now slightly better.",
       "(board: Review · 8...h6? · Opponent · 2 of 2, 2 moves)",
       "It weakened their king, opening the h-file. Bishop to e6 was better.",
       "(board: Review · to the end, 2 moves)",
@@ -182,7 +182,7 @@ test("the after-game review goes through the game from the start, stopping at ev
     line.board.frames.slice(1).map((f) => [f.lastMove, f.cue]),
     [
       ["c4a6", "after bishop to a6"],
-      ["b7a6", "pawn takes a6"],
+      ["b7a6", "pawnie takes a6"],
       ["c1g5", "bishop to g5"],
     ],
   );
@@ -209,7 +209,7 @@ test("Stockfish's line in the review: to the mate when it's close, and no green 
   const story: Story = { ply: 3, mover: "white", trixie: true, san: "g4", numbered: "2.g4", verdict: "blunder", facts: null, allowsMate: true };
   const steps = reviewSteps(reviewOf("loss", [{ story, line: ["d8h4"], score: { mate: -1 } }], 0, `${mate} Qh4#`));
   const line = steps.find((s) => s.board.frames.some((f) => f.cue));
-  assert.equal(line?.spoken?.text, "Move 2, my pawn to g4: a blunder. After pawn to g4, queen to h4, and that's checkmate.");
+  assert.equal(line?.spoken?.text, "Move 2, my pawnie to g4: a blunder. After pawnie to g4, queen to h4, and that's checkmate.");
   const why = steps.find((s) => s.spoken?.text.startsWith("It allowed"));
   assert.equal(why?.spoken?.text, "It allowed a forced mate.");
   assert.deepEqual(why?.board.frames[0].arrows, [{ from: "g2", to: "g4", color: "red" }]);
@@ -226,7 +226,7 @@ test("a human reason for a slip with no material lost: after the game only", () 
   assert.deepEqual(mine?.board.frames[0].marks, ["g1"], "her king");
   assert.equal(rephraseProblem(mine!.spoken!.text, mine!.spoken!.allow), null);
   const theirs = why({ story: { ...pawnSlip(), positional: { kind: "passed", square: "d5" } }, line: [], score: { cp: 120 } });
-  assert.match(theirs?.spoken?.text ?? "", /^It gave me a passed pawn on d5\. Bishop to e6 was better\.$/);
+  assert.match(theirs?.spoken?.text ?? "", /^It gave me a passed pawnie on d5\. Bishop to e6 was better\.$/);
   assert.deepEqual(theirs?.board.frames[0].marks, ["d5"]);
   assert.equal(rephraseProblem(theirs!.spoken!.text, theirs!.spoken!.allow), null);
 });

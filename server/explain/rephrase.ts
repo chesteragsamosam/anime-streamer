@@ -1,3 +1,4 @@
+import { pawnieWords } from "../../shared/pawnie";
 import { readFileSync } from "node:fs";
 import type { Emotion } from "../../shared/types";
 import { BrainError, brainErrorText, providerName, type BrainModel, type Usage } from "../brain/llm";
@@ -122,7 +123,7 @@ export class Rephraser {
         this.deps.log.info(`Reworded explanation refused (${why}): “${text}”`);
         return null;
       }
-      return { text, emotion: result.line.emotion };
+      return { text: pawnieWords(text), emotion: result.line.emotion };
     } catch (err) {
       if (err instanceof BrainError && err.status === 429) this.restUntil = this.now() + REST_MS;
       this.deps.log.warn(`Rewording the explanation failed: ${brainErrorText(err, providerName(brain.model))}`);

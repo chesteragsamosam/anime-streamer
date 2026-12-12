@@ -1,3 +1,4 @@
+import { pawnieWords } from "../../shared/pawnie";
 import type { BrainView, ChatMessage, Emotion, ServiceStatus, Speech, StreamState } from "../../shared/types";
 import { GeminiError, type Gemini } from "./gemini";
 import { brainErrorText, providerName } from "./llm";
@@ -248,7 +249,7 @@ export class Brain {
         return;
       }
       this.deps.read?.(asked);
-      this.deps.say({ text: checked.text, emotion: checked.emotion, replyTo: { id: message.id, displayName: message.displayName, text: message.text }, ...(manual ? { first: true } : {}) });
+      this.deps.say({ text: pawnieWords(checked.text, state, message.displayName), emotion: checked.emotion, replyTo: { id: message.id, displayName: message.displayName, text: message.text }, ...(manual ? { first: true } : {}) });
     } catch (err) {
       const detail = err instanceof GeminiError || (err instanceof Error && err.name === "TimeoutError") ? brainErrorText(err, providerName(gemini.model)) : errText(err);
       this.deps.service({ state: "error", detail });

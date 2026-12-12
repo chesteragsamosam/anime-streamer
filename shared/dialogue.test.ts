@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DIALOGUE, DIALOGUE_GROUPS, dialogueFace, dialogueLine, dialogueScript, lineClip } from "./dialogue";
+import { pawnieWords } from "./pawnie";
 import { faceFor, stripTags } from "./voice";
 
 test("every line of the spec, the laughter library, the move comments and the long talks is in, once", () => {
@@ -159,4 +160,21 @@ test("a saved intro with the retired nickname gives way to the current recording
   const current = { ...stale, script: dialogueScript(line) };
   assert.equal(lineClip(line, [stale], "v"), undefined);
   assert.equal(lineClip(line, [stale, current], "v"), current);
+});
+
+test("the pawnie script and subtitle agree and a stale recording cannot override them", () => {
+  const line = dialogueLine("move_pawn_002")!;
+  assert.match(line.text, /^Pawnie forward/);
+  const current = { lineId: line.id, script: dialogueScript(line), voiceId: "v", modelId: "m" };
+  const stale = { ...current, script: current.script.replace("Pawnie", "Pawn") };
+  assert.equal(lineClip(line, [stale], "v"), undefined);
+  assert.equal(lineClip(line, [stale, current], "v"), current);
+});
+
+test("nickname is word-bounded and idempotent", () => {
+  const raw = "Pawns! A pawn's move. PawnStorm, @Pawn, pawn_king, centipawns, exd5, e8=Q, pawnie, pawnies.";
+  const result = "Pawnies! A pawnie's move. PawnStorm, @Pawn, pawn_king, centipawns, exd5, e8=Q, pawnie, pawnies.";
+  assert.equal(pawnieWords(raw), result);
+  assert.equal(pawnieWords(result), result);
+  assert.equal(pawnieWords("My pawns attack in the Four Pawns Attack."), "My pawnies attack in the Four Pawns Attack.");
 });
