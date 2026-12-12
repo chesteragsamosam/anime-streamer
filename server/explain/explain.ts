@@ -1,3 +1,4 @@
+import type { Highlight } from "./highlight";
 import { Chess, type PieceSymbol } from "chess.js";
 import type { BoardArrow, Emotion, ReviewFrame } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
@@ -261,6 +262,7 @@ export interface ReviewInput {
   moves: string[];
   /** Every important moment (mistakes and blunders, both sides), in game order. */
   moments: ReviewMoment[];
+  highlight?: Highlight;
   /** Picks the wording (the game's length works: same game, same lines). */
   seed: number;
 }
@@ -334,7 +336,7 @@ function lineEnd(fenBefore: string, endFen: string, score: UciScore): string {
  */
 export function reviewSteps(i: ReviewInput): ReviewStep[] {
   const [voice, emotion] = REVIEW_VOICE[i.result];
-  const n = i.moments.length;
+  const n = i.moments.length + (i.highlight ? 1 : 0);
   const fens = positions(i.start, i.moves);
   const last = fens.length - 1;
   const at = (ply: number): ReviewFrame => ({ fen: fens[ply]!, lastMove: i.moves[ply - 1], arrows: [], marks: [] });
@@ -379,7 +381,27 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
   };
 
   let pos = 0;
-  i.moments.forEach((m, k) => {
+  const events = [...i.moments, ...(i.highlight ? [i.highlight] : [])];
+  const plyOf = (event: ReviewMoment | Highlight) => "story" in event ? event.story.ply : event.ply;
+  events.sort((a, b) => plyOf(a) - plyOf(b)).forEach((m, k) => {
+    if (!("story" in m)) {
+      const base = m.ply - 1;
+      const first = m.line[0]!;
+      walkTo(pos, base, `Review · to move ${moveNo(first.before)}`);
+      const words = m.line.map(step => moveWords(step.san));
+      const title = `Move of the Game · ${moveNo(first.before)}${first.color === "white" ? "." : "..."} ${first.san}`;
+      const text = `My move of the game was ${words[0]}. ${m.reason} Here's the line: ${words.join(", ")}.`;
+      steps.push({
+        ply: m.ply,
+        spoken: plain(text, [m.reason], m.line.map(step => step.san)),
+        board: { title, gapMs: BACK_GAP, frames: [
+          { ...at(base), arrows: [{ from: first.from, to: first.to, color: "green" }] },
+          ...m.line.map((step, j) => ({ fen: fenAfter(step), lastMove: step.uci, marks: [], arrows: [], cue: j === 0 ? `line: ${words[0]}` : words[j] })),
+        ] },
+      });
+      pos = m.ply;
+      return;
+    }
     const s = m.story;
     const base = s.ply - 1;
     if (base > last || base < 0) return;

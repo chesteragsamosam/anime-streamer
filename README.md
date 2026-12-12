@@ -150,6 +150,7 @@ shows whether it's running.
   back. Stockfish first looks at any positions it skipped during the game. Not for aborted or
   very short games. With Gemini rewording on, the lines that name Stockfish's moves stay as
   written (the board follows those words); the others are reworded.
+- **Move of the Game**: a finished review can replay one of Trixie's own tactics with a green arrow. She explains the offer and shows the engine continuation through checkmate or a material payoff. Her explanation is saved at the played move in the review PGN.
 - **Every review saved as PGN** (`server/explain/review-pgn.ts`): when a review ends, the game is
   added to `data/reviews.pgn`, one file for all games. What she said is in it as comments after
   the move each line was about (her intro before move 1, her last word after the final move);

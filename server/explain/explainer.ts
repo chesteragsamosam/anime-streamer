@@ -1,3 +1,4 @@
+import { tacticalHighlight, type Highlight } from "./highlight";
 import { Chess } from "chess.js";
 import type { Emotion, ExplainSettings, GameView, ReviewView, ServiceStatus, StreamState } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
@@ -618,7 +619,16 @@ export class Explainer {
       moments.push({ story, line: after.pv, score: after.white, better: best && best !== played ? best : undefined });
     }
     const result = !t.winner ? "draw" : t.winner === t.trixie ? "win" : "loss";
-    return { gameId: t.id, result, moments, names: t.names, start: t.fens[0], moves: [...t.uci], seed: t.uci.length };
+    let highlight: Highlight | undefined;
+    for (let index = 0; index < t.uci.length; index++) {
+      if (moverOf(index + 1, t.first) !== t.trixie) continue;
+      const before = t.analyses.get(index);
+      const after = t.analyses.get(index + 1);
+      if (!before || !after) continue;
+      const candidate = tacticalHighlight(index + 1, t.trixie, t.uci[index]!, before, after);
+      if (candidate && (!highlight || candidate.priority > highlight.priority)) highlight = candidate;
+    }
+    return { gameId: t.id, result, highlight, moments, names: t.names, start: t.fens[0], moves: [...t.uci], seed: t.uci.length };
   }
 
   /** The analysis of position `index`, asked for now (ahead of the background work). */

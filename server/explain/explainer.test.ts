@@ -466,3 +466,34 @@ test("a review cut short is saved with what she said so far; one never started i
   await never.wait(1_000);
   assert.equal(never.saved.length, 0);
 });
+
+test("Move of the Game reaches the postgame board, narration and PGN comment at the queen offer", async () => {
+  const moves = "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#".split(" ");
+  const before = fenAfter(moves.slice(0, 30));
+  const after = fenAfter(moves.slice(0, 31));
+  const engine = new FakeEngine(new Map([
+    [before, { white: { mate: 2 }, pv: uci(before, "Qb8+ Nxb8 Rd8#") }],
+    [after, { white: { mate: 1 }, pv: uci(after, "Nxb8 Rd8#") }],
+  ]));
+  const boards: ReviewView[] = [];
+  const saved: ReviewedGame[] = [];
+  let now = 0;
+  const s = setup(engine, { extra: {
+    now: () => now,
+    showReview: v => { if (v) boards.push(v); },
+    saveReview: g => saved.push(g),
+  } });
+  await s.play(moves);
+  assert.equal(boards.length, 0);
+  assert.ok(!s.said.some(req => req.text.includes("move of the game")));
+  s.game.status = "mate";
+  s.game.winner = "white";
+  await settle(s.explainer);
+  for (let i = 0; i < 100 && s.explainer.reviewing(); i++) {
+    now += 10_000;
+    await settle(s.explainer);
+  }
+  const highlight = boards.find(b => b.title.includes("Move of the Game"));
+  assert.deepEqual(highlight?.frames.slice(1).map(f => f.lastMove), uci(before, "Qb8+ Nxb8 Rd8#"));
+  assert.match(saved[0]?.comments.find(c => c.ply === 31)?.text ?? "", /offered my queen.*rook delivers checkmate on d8/);
+});
