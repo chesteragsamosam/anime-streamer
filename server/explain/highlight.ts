@@ -5,6 +5,8 @@ import type { Analysis } from "./stockfish";
 export interface Highlight {
   ply: number;
   line: Step[];
+  /** The offered piece, only when the verified continuation accepts it. */
+  sacrifice?: Step["piece"];
   reason: string;
   priority: number;
 }
@@ -29,7 +31,7 @@ export function tacticalHighlight(ply: number, side: Side, played: string, befor
     const reason = offered
       ? `I offered my ${PIECE_NAME[move.piece]} on ${move.to}. Taking it draws their ${PIECE_NAME[reply.piece]} to ${reply.to}, and my ${PIECE_NAME[line[mate]!.piece]} delivers checkmate on ${line[mate]!.to}.`
       : "My check starts a forced mate.";
-    return { ply, line: line.slice(0, mate + 1), reason, priority: offered ? 20 + cost : 1 };
+    return { ply, line: line.slice(0, mate + 1), reason, sacrifice: offered ? move.piece : undefined, priority: offered ? 20 + cost : 1 };
   }
   if (!offered) return;
 
@@ -47,5 +49,5 @@ export function tacticalHighlight(ply: number, side: Side, played: string, befor
   if (payoff < 0 || payoff >= 7 || line.length <= payoff + 1) return;
   const win = line[payoff]!;
   const reason = `I offered my ${PIECE_NAME[move.piece]} on ${move.to}. If they take it, I can win their ${PIECE_NAME[win.captured!]} on ${win.to} and come out ahead on the exchange.`;
-  return { ply, line: line.slice(0, payoff + 1), reason, priority: 5 + cost };
+  return { ply, line: line.slice(0, payoff + 1), reason, sacrifice: move.piece, priority: 5 + cost };
 }

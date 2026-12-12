@@ -390,10 +390,15 @@ export function reviewSteps(i: ReviewInput): ReviewStep[] {
       walkTo(pos, base, `Review · to move ${moveNo(first.before)}`);
       const words = m.line.map(step => moveWords(step.san));
       const title = `Move of the Game · ${moveNo(first.before)}${first.color === "white" ? "." : "..."} ${first.san}`;
-      const text = `My move of the game was ${words[0]}. ${m.reason} Here's the line: ${words.join(", ")}.`;
+      const rookSacrifice = m.sacrifice === "r" && first.color === i.names.trixie;
+      const opening = rookSacrifice
+        ? `[shouts] She sacrificed the roooookkk! [${voice}]`
+        : `My move of the game was ${words[0]}.`;
+      const text = `${opening} ${m.reason} Here's the line: ${words.join(", ")}.`;
+      const spoken = plain(text, [m.reason], m.line.map(step => step.san));
       steps.push({
         ply: m.ply,
-        spoken: plain(text, [m.reason], m.line.map(step => step.san)),
+        spoken: rookSacrifice ? { ...spoken, voice: "excited", emotion: "happy" } : spoken,
         board: { title, gapMs: BACK_GAP, frames: [
           { ...at(base), arrows: [{ from: first.from, to: first.to, color: "green" }] },
           ...m.line.map((step, j) => ({ fen: fenAfter(step), lastMove: step.uci, marks: [], arrows: [], cue: j === 0 ? `line: ${words[0]}` : words[j] })),
