@@ -1,5 +1,5 @@
 import { dialogueFace, dialogueScript, type DialogueLine } from "../shared/dialogue";
-import { fillerKind } from "../shared/game-talk";
+import { fillerKind, routineTalk, timeTrouble } from "../shared/game-talk";
 import type { TalkWriter } from "../shared/types";
 import type { OwnSource } from "./brain/talk";
 import { speechQueue } from "./speech-queue";
@@ -26,6 +26,7 @@ export interface OwnTalkDeps {
   talking(): boolean;
   /** Lines at least this important (a blunder, the game's end) wait for her to finish instead of being dropped. */
   urgentPriority(): number;
+  underPressure?(): boolean;
   now?(): number;
 }
 
@@ -61,7 +62,11 @@ export class OwnTalk {
 
   /** The library line as it is, whatever the mode: when Gemini can't write one (brain/talk.ts). */
   scripted(line: DialogueLine, source: OwnSource) {
-    this.deps.scripted(line, source);
+    if (!this.suppress(line)) this.deps.scripted(line, source);
+  }
+
+  private suppress(line: DialogueLine) {
+    return this.deps.underPressure?.() && routineTalk(line, this.deps.urgentPriority());
   }
 
   private now() {
@@ -79,7 +84,7 @@ export class OwnTalk {
    * the game's end) waits for her to finish, the most important one only.
    */
   say(line: DialogueLine, source: OwnSource, opts?: SayOptions): boolean {
-    if (this.deps.mode() === "off") return false;
+    if (this.deps.mode() === "off" || this.suppress(line)) return false;
     if (!this.busy()) return this.sayNow(line, source, opts);
     if (line.priority < this.deps.urgentPriority()) return false;
     if (this.held && this.held.line.priority > line.priority && this.now() - this.held.at <= holdMs(this.held.line)) return false;
@@ -122,6 +127,7 @@ export const ownTalk = new OwnTalk({
   mode: () => store.state.brain.settings.ownTalk,
   // A chat reply being written counts too (brain.ts sets "thinking" while it writes).
   talking: () => speechQueue.isTalking() || store.state.brain.thinking,
+  underPressure: () => timeTrouble(store.state.game, Date.now()),
   urgentPriority: () => store.state.gameTalk?.urgentPriority ?? 75,
   scripted: (line, source, opts) =>
     speechQueue.enqueue({
@@ -132,6 +138,7 @@ export const ownTalk = new OwnTalk({
       ...(opts?.brainWritten ? { writer: "brain" as const } : {}),
       // A line written on the spot has no library line (and no saved clip) behind it.
       ...(opts?.asWritten ? {} : { lineId: line.id }),
+      routine: routineTalk(line, store.state.gameTalk.urgentPriority),
       filler: fillerKind(line.id, source),
       ...(opts?.boardKey ? { boardKey: opts.boardKey } : {}),
     }),

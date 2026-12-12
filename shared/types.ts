@@ -286,6 +286,8 @@ export interface Speech {
   id: string;
   /** Who wrote it (the speech queue colours it: gold for Gemini, blue for hard-coded). */
   writer?: SpeechWriter;
+  /** Routine own talk may go stale while awaiting approval or voice. */
+  routine?: boolean;
   /** Filler talk: breaking the silence, how she feels, thinking out loud. Library or Gemini-written. */
   filler?: FillerKind;
   /** What she says, without [audio tags]: the subtitle. */

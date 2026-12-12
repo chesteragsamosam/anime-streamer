@@ -88,3 +88,19 @@ test("0 means never; and nothing once the game is over or without a game", () =>
   assert.equal(t.f.tick(null), null);
   assert.equal(t.f.tick(game(0, { status: "mate", winner: "white" })), null);
 });
+
+test("a ticking clock below 15s leaves room for a fresh swing only once", () => {
+  const { f, at } = setup();
+  const g = game(0, { turn: "white", white: { name: "Trixie", clockMs: 16_000 } });
+  at(2000);
+  assert.equal(f.force(g), null);
+  g.evalHistory!.push({ ply: 12, cp: 600 });
+  assert.equal(f.force(g)?.trigger, "feel_goodNews");
+  assert.equal(f.force(g), null);
+  g.evalHistory!.push({ ply: 13, cp: -600 });
+  g.moves.push("e5");
+  assert.equal(f.force(g)?.trigger, "feel_badNews");
+  g.white.clockMs = 60_000;
+  g.evalHistory!.push({ ply: 14, cp: 0 }, { ply: 15, cp: 0 });
+  assert.ok(f.force(g));
+});

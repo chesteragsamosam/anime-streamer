@@ -269,3 +269,13 @@ test("own talk changes only her words, preserving quotes and names", async () =>
   await settle();
   assert.equal(r.said[0].text, text.replace("My pawn", "My pawnie"));
 });
+
+test("a routine generated line that finishes in time trouble never reaches speech", async () => {
+  const r = setup(async () => ({ ok: true, line: { text: "More coffee?", emotion: "happy" }, usage }));
+  r.s.game = { id: "clock", status: "started", trixieColor: "white", turn: "black", clockAt: 0,
+    moves: [], fen: "startpos", white: { name: "Trixie", clockMs: 20_000 }, black: { name: "Opp" } };
+  assert.equal(r.t.write(line("funny_001"), "idle"), true);
+  r.s.game.white.clockMs = 10_000;
+  await settle();
+  assert.deepEqual(r.said, []);
+});

@@ -8,7 +8,7 @@ const small = DIALOGUE.find((l) => l.priority < 75 && !l.trigger?.startsWith("gr
 const blunder = DIALOGUE.find((l) => l.trigger === "trixie_blunder")!;
 const ending = DIALOGUE.find((l) => l.group === "end_win_mate")!;
 
-function rig(mode: TalkWriter = "scripted") {
+function rig(mode: TalkWriter = "scripted", underPressure = () => false) {
   let talking = false;
   let now = 0;
   const said: string[] = [];
@@ -16,6 +16,7 @@ function rig(mode: TalkWriter = "scripted") {
     mode: () => mode,
     scripted: (line) => said.push(line.id),
     talking: () => talking,
+    underPressure,
     urgentPriority: () => 75,
     now: () => now,
   });
@@ -96,4 +97,17 @@ test("own talk: an explanation is said as written, even when Gemini writes her t
   mode = "off";
   assert.equal(own.say(line, "game", { asWritten: true }), false, "off is off");
   assert.equal(calls.length, 2);
+});
+
+test("time trouble drops routine talk and late fallbacks but keeps urgent moves and reviews", () => {
+  let low = true;
+  const r = rig("scripted", () => low);
+  assert.equal(r.own.say(small, "idle"), false);
+  r.own.scripted(small, "game");
+  assert.equal(r.own.say(blunder, "game"), true);
+  assert.equal(r.own.say({ ...small, trigger: "review", id: "rook" }, "game", { asWritten: true, boardKey: "r" }), true);
+  low = false;
+  r.own.tick();
+  assert.deepEqual(r.said, [blunder.id, "rook"]);
+  assert.equal(r.own.say(small, "idle"), true);
 });

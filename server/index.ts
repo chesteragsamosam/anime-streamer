@@ -227,7 +227,7 @@ ownTalk.useBrain(
     system: loadTalkSystem(),
     state: () => store.state,
     busy: () => speechQueue.isBusyWith("brain"),
-    say: (line) => speechQueue.enqueue({ ...line, source: "brain" }),
+    say: (line, routine) => speechQueue.enqueue({ ...line, source: "brain", routine }),
     patch: (p) => store.patchBrain(p),
     service: (s) => store.setService("gemini", s),
     log: { info: (m) => log.info("talk", m), warn: (m) => log.warn("talk", m) },
@@ -343,8 +343,11 @@ const brain = new Brain({
   chatBusy: () => speechQueue.isBusyWith("chat") || speechQueue.isTalking() || ownTalk.writing() || explainer.reviewing(),
   say: (line) => speechQueue.enqueue({ ...line, source: "chat", writer: "brain" }),
   // Chat replies in hard-coded mode: pre-written, so they go straight out.
-  scripted: (message, kind, first) => {
-    const reply = scriptedChat.reply(message, kind, store.state);
+  callback: (message) => memory.queenCallback(message, store.state.game),
+  scripted: (message, kind, first, callback) => {
+    const reply = callback
+      ? { text: callback, emotion: "smug" as const, rule: "queen-watch" }
+      : scriptedChat.reply(message, kind, store.state);
     speechQueue.enqueue({ text: reply.text, emotion: reply.emotion, source: "chat", approved: true, replyTo: { id: message.id, displayName: message.displayName, text: message.text }, first });
     log.info("brain", `Hard-coded reply to ${message.displayName} (${reply.rule})`);
   },

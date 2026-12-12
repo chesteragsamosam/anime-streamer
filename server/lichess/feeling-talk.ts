@@ -1,4 +1,5 @@
 import { DIALOGUE, type DialogueLine } from "../../shared/dialogue";
+import { timeTrouble } from "../../shared/game-talk";
 import { readFeeling } from "../../shared/feelings";
 import type { GameView } from "../../shared/types";
 
@@ -25,6 +26,7 @@ export interface FeelingTalkDeps {
 
 export class FeelingTalk {
   private quietSince: number | null = null;
+  private lastSwing?: string;
   private recent: string[] = [];
 
   constructor(private readonly deps: FeelingTalkDeps) {}
@@ -49,7 +51,13 @@ export class FeelingTalk {
   }
 
   private sayFor(game: GameView, now: number): DialogueLine | null {
-    const feeling = readFeeling(game, now);
+    // The badge still shows the clock. Only a fresh evaluation swing breaks the quiet.
+    const rushed = timeTrouble(game, now);
+    const feeling = readFeeling(rushed ? { ...game, clockRunning: false } : game, now);
+    const swing = feeling.key === "goodNews" || feeling.key === "badNews";
+    const sample = game.evalHistory?.at(-1);
+    const key = `${game.id}:${sample?.ply}`;
+    if (rushed && (!swing || key === this.lastSwing || !sample || game.moves.length - sample.ply > 2)) return null;
     if (feeling.over) return null;
     const trigger = `feel_${feeling.key}`;
     const pool = (this.deps.lines ?? DIALOGUE).filter((l) => l.enabled && l.trigger === trigger);
@@ -60,6 +68,7 @@ export class FeelingTalk {
       : pool.reduce((a, b) => (this.recent.indexOf(b.id) > this.recent.indexOf(a.id) ? b : a));
     this.quietSince = now;
     if (this.deps.say(line) === false) return null;
+    if (swing) this.lastSwing = key;
     this.recent = [line.id, ...this.recent.filter((id) => id !== line.id)].slice(0, RECENT);
     return line;
   }

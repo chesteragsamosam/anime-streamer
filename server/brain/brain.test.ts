@@ -322,7 +322,7 @@ test("checkLine: refuses links and read-back chat; never shortens her answer", (
 
 // ── The brain ─────────────────────────────────────────────
 
-function rig(opts: { result?: GeminiResult | Error; s?: StreamState; busy?: boolean | (() => boolean); now?: number | (() => number) } = {}) {
+function rig(opts: { extra?: Partial<BrainDeps>; result?: GeminiResult | Error; s?: StreamState; busy?: boolean | (() => boolean); now?: number | (() => number) } = {}) {
   const s = opts.s ?? state();
   const said: unknown[] = [];
   const services: ServiceStatus[] = [];
@@ -347,6 +347,7 @@ function rig(opts: { result?: GeminiResult | Error; s?: StreamState; busy?: bool
     log: { info: (m) => logs.push(m), warn: (m) => logs.push(m) },
     now: () => (typeof opts.now === "function" ? opts.now() : (opts.now ?? 2_000)),
     rnd: () => 0.99,
+    ...opts.extra,
   };
   return { brain: new Brain(deps), said, services, logs, s, calls: () => calls };
 }
@@ -654,4 +655,16 @@ test("Brain speaks the nickname without changing the addressee, viewer text or o
     text: "Pawn Storm, I lost a pawnie in the Queen’s Pawn Game. Two pawnies, actually.",
     emotion: "sad", replyTo: { id: m.id, displayName: m.displayName, text: m.text },
   }]);
+});
+
+test("approved callbacks use the normal chat gates without a model call", () => {
+  const lines: string[] = [];
+  const r = rig({ s: state({}, { userGapSec: 30 }), extra: { callback: () => "Queen watch!", scripted: (_m, _k, _first, line) => lines.push(line!) } });
+  r.brain.onChat(msg("gg Trixie"));
+  r.brain.onChat(msg("Trixie gg!"));
+  assert.deepEqual(lines, ["Queen watch!"]);
+  assert.equal(r.calls(), 0);
+  r.s.brain.settings.chatReplies = "off";
+  r.brain.onChat(msg("Trixie hi", { user: "another", ts: 900_000 }));
+  assert.equal(lines.length, 1);
 });

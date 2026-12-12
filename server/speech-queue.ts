@@ -1,3 +1,4 @@
+import { timeTrouble } from "../shared/game-talk";
 import { randomUUID } from "node:crypto";
 import { outputKind, type Emotion, type Speech, type SpeechSource, type SpeechWriter } from "../shared/types";
 import { stripTags } from "../shared/voice";
@@ -59,6 +60,7 @@ class SpeechQueue {
     clipId?: string;
     lineId?: string;
     approved?: boolean;
+    routine?: boolean;
     filler?: Speech["filler"];
     writer?: SpeechWriter;
     first?: boolean;
@@ -74,6 +76,7 @@ class SpeechQueue {
       script: script !== text ? script : undefined,
       clipId: input.clipId,
       lineId: input.lineId,
+      routine: input.routine,
       filler: input.filler,
       // Gemini's own talk is "brain"; your typed lines have no library line behind them.
       writer: input.writer ?? (input.source === "brain" ? "brain" : input.source === "admin" && !input.lineId ? "you" : "scripted"),
@@ -173,6 +176,12 @@ class SpeechQueue {
   }
 
   private pump() {
+    // A line waiting for approval or another speaker can go stale before playback.
+    if (timeTrouble(store.state.game, Date.now()) && (this.approved.some(s => s.routine) || this.pending.some(s => s.routine))) {
+      this.approved = this.approved.filter(s => !s.routine);
+      this.pending = this.pending.filter(s => !s.routine);
+      this.publish();
+    }
     if (store.state.speaking || this.preparing) return;
     // The first line that may play now; the ones that have to wait keep their place.
     const at = this.approved.findIndex((s) => this.mayPlay(s));
@@ -190,6 +199,7 @@ class SpeechQueue {
       if (this.preparing !== line.id) return; // skipped while ElevenLabs was working
       this.preparing = null;
       this.preparingSource = null;
+      if (line.routine && timeTrouble(store.state.game, Date.now())) return this.pump();
       this.start(audio ? { ...line, ...audio } : line);
     });
   }

@@ -45,7 +45,8 @@ export interface BrainDeps {
   /** `first`: from the quick "Reply to chat" button, so it plays next (speech-queue.ts). */
   say(line: { text: string; emotion: Emotion; replyTo: NonNullable<Speech["replyTo"]>; first?: boolean }): void;
   /** Chat replies in "scripted" mode: a hard-coded answer (server/chat-replies.ts), said straight away. */
-  scripted?(message: ChatMessage, kind: MessageKind, first?: boolean): void;
+  scripted?(message: ChatMessage, kind: MessageKind, first?: boolean, callback?: string): void;
+  callback?(message: ChatMessage): string | undefined;
   patch(p: Partial<Omit<BrainView, "settings">>): void;
   service(status: ServiceStatus): void;
   log: { info(msg: string): void; warn(msg: string): void };
@@ -138,6 +139,9 @@ export class Brain {
     if (mode === "off" || (mode === "brain" && !this.deps.gemini) || (mode === "scripted" && !this.deps.scripted)) return;
     if (this.gate.take(message.user, settings, this.now(), kind === "newcomer")) return;
     this.started(message.id);
+    // Only after the filters, reply settings and cooldowns have accepted this message.
+    const callback = this.deps.callback?.(message);
+    if (callback && this.deps.scripted) return this.deps.scripted(message, kind, false, callback);
     if (mode === "scripted") return this.deps.scripted!(message, kind);
     if (this.now() < this.restUntil || this.deps.paidOff?.()) {
       if (this.deps.scripted) this.deps.scripted(message, kind);

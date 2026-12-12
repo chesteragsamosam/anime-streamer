@@ -1,8 +1,9 @@
+import { Chess } from "chess.js";
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { ChatMessage, ChatPlatform, SessionGame, SpeechSource, SpeechWriter } from "../shared/types";
+import type { GameView, ChatMessage, ChatPlatform, SessionGame, SpeechSource, SpeechWriter } from "../shared/types";
 import {
   friendStatus,
   type FriendStatus,
@@ -379,6 +380,35 @@ export class Memory extends EventEmitter {
     if (!m.user) return false;
     const v = this.file.viewers[viewerKey(m.platform ?? "twitch", m.user)];
     return !v || v.messages === 0 || (v.messages === 1 && v.streams === 1 && v.lastStream === this.stream.id);
+  }
+
+  /** One public in-joke per stream. Never interpolate a viewer's text or private notes. */
+  queenCallback(message: ChatMessage, game: GameView | null): string | undefined {
+    if (!this.started || !game || isSelf(message) || message.platform === "app") return;
+    if (!/^(?:gg[ ,]+trixie|trixie[ ,]+gg|(?:trixie[ ,]+)?did you keep your queen)[!?.]*$/i.test(message.text.trim())) return;
+    const s = this.stream;
+    const last = s.games[0];
+    if (!last || last.id !== game.id || last.color !== game.trixieColor || this.now() - last.at > 180_000) return;
+    const key = viewerKey(message.platform ?? "twitch", message.user);
+    const current = s.chat.find(c => c.key === key && c.id === message.id);
+    if (!current || current.at < last.at || (this.file.viewers[key]?.streams ?? 0) < 3) return;
+    const tease = /^(?:trixie[ ,]+)?(?:don['’]?t (?:hang|lose) your queen(?: again)?|where['’]s your queen|queen watch|you (?:hung|lost) your queen)(?:[ ,]+(?:trixie|lol))?[!?.]*$/i;
+    if (!s.chat.some(c => c.key === key && c.at < last.at && tease.test(c.text))) return;
+    const line = "I kept my queen this time. You're welcome.";
+    if (s.said.some(l => l.text === line)) return;
+
+    // Verify the original queen survived, even if a pawnie promoted to another one.
+    if (game.initialFen || !game.moves.length || !["mate", "resign", "draw", "stalemate", "timeout", "outoftime"].includes(game.status)) return;
+    try {
+      const board = new Chess();
+      for (const san of game.moves) {
+        const move = board.move(san);
+        if (move.captured === "q" && move.color !== game.trixieColor[0]) return;
+      }
+      if (board.fen() === game.fen) return line;
+    } catch {
+      // Incomplete or invalid game history: use the normal reply.
+    }
   }
 
   support(e: SupportEvent) {

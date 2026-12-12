@@ -2,7 +2,7 @@ import { pawnieWords } from "../../shared/pawnie";
 import { readFileSync } from "node:fs";
 import { DIALOGUE_GROUPS, type DialogueLine } from "../../shared/dialogue";
 import { stripTags } from "../../shared/voice";
-import { fillerKind } from "../../shared/game-talk";
+import { fillerKind, routineTalk, timeTrouble } from "../../shared/game-talk";
 import type { BrainView, Emotion, FillerKind, ServiceStatus, StreamState } from "../../shared/types";
 import { GeminiError, type Gemini } from "./gemini";
 import { LINK } from "./chat-filter";
@@ -126,7 +126,7 @@ export interface BrainTalkDeps {
   state(): StreamState;
   /** One of her Gemini lines is waiting for approval, being voiced or being said. */
   busy(): boolean;
-  say(line: { text: string; emotion: Emotion; filler?: FillerKind }): void;
+  say(line: { text: string; emotion: Emotion; filler?: FillerKind }, routine: boolean): void;
   patch(p: Partial<Omit<BrainView, "settings">>): void;
   service(status: ServiceStatus): void;
   log: { info(msg: string): void; warn(msg: string): void };
@@ -191,6 +191,7 @@ export class BrainTalk {
       // A growing-the-channel moment keeps to its goal.
       const news = source === "idle" && !isGrowLine(line) ? (this.deps.news?.() ?? []) : [];
       const state = this.deps.state();
+      const gameId = state.game?.id;
       // The moment (its group), its script line and the game bring it up; so does chat she'll pick up.
       const culture = this.deps.culture?.({ texts: [line.text, line.title, ...gameTexts(state), ...news], moments: [line.group] }) ?? "";
       const result = await gemini.line(withKnowledge(this.deps.system, this.deps.knowledge?.()), talkPrompt(state, line, source, asked, news, culture));
@@ -207,8 +208,11 @@ export class BrainTalk {
       }
       if (this.deps.state().brain.settings.ownTalk !== "brain") return; // switched while Gemini was writing
       if (this.now() - asked > MAX_AGE_MS[source]) return this.deps.log.info(`Line for “${line.group}” came too late; dropped`);
+      const current = this.deps.state();
+      const routine = routineTalk(line, current.gameTalk?.urgentPriority ?? 75);
+      if (routine && (timeTrouble(current.game, this.now()) || gameId !== current.game?.id)) return;
       this.deps.read?.(asked);
-      this.deps.say({ text: pawnieWords(text, state), emotion: result.ok ? result.line.emotion : "neutral", filler: fillerKind(line.id, source) });
+      this.deps.say({ text: pawnieWords(text, state), emotion: result.ok ? result.line.emotion : "neutral", filler: fillerKind(line.id, source) }, routine);
       this.deps.log.info(`Wrote for “${line.group}”: “${text}”`);
     } catch (err) {
       const detail = geminiErrorText(err, gemini.model);

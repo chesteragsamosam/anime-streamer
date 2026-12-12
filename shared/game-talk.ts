@@ -1,4 +1,5 @@
-import { trixieClockMs } from "./feelings";
+import type { DialogueLine } from "./dialogue";
+import { LOW_TIME_MS, trixieClockMs } from "./feelings";
 import type { FillerKind, GameTalk, GameView } from "./types";
 
 /**
@@ -63,4 +64,15 @@ export const isFillerLine = (lineId: string | undefined) => isMusingLine(lineId)
 export function fillerKind(lineId: string, source: "game" | "idle"): FillerKind | undefined {
   if (source === "idle") return "idle";
   return isFeelingLine(lineId) ? "feeling" : isMusingLine(lineId) ? "musing" : undefined;
+}
+
+/** Clock pressure only affects incidental talk, never game or review scheduling. */
+export function timeTrouble(game: GameView | null, now: number): boolean {
+  return game?.status === "started" && game.clockRunning !== false &&
+    (trixieClockMs(game, now) ?? Infinity) < LOW_TIME_MS;
+}
+
+export function routineTalk(line: DialogueLine, urgent: number): boolean {
+  return line.priority < urgent && !line.group.startsWith("end_") &&
+    !["review", "explain", "feel_goodNews", "feel_badNews"].includes(line.trigger ?? "");
 }
