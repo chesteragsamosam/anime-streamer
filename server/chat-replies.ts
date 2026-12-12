@@ -195,10 +195,10 @@ export const RULES: Rule[] = [
 /** Nothing matched: a short answer by kind of message. */
 const FALLBACK: Record<MessageKind, Reply[]> = {
   newcomer: [
-    ["happy", (c) => `[excited] Oh, a new face! Welcome to the stream, ${c.name}! Make yourself at home, darling.`],
+    ["happy", (c) => `[excited] Oh, a new face! Welcome to the stream, ${c.name}! Make yourself at home.`],
     ["smug", (c) => `[playful] Welcome, ${c.name}! You found the best chess stream on the internet. Stick around, it only gets better.`],
     ["happy", (c) => `[warmly] Hi ${c.name}, first time here? Welcome in! Subscribe so you catch the next game.`],
-    ["happy", (c) => `[cheerful] A new darling! Welcome, ${c.name}. Grab a seat, we're playing chess.`],
+    ["happy", (c) => `[cheerful] A new chess friend! Welcome, ${c.name}. Grab a seat, we're playing chess.`],
   ],
   mention: [
     ["happy", (c) => `[cheerful] I see you, ${c.name}! Thanks for being here.`],

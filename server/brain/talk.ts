@@ -29,8 +29,7 @@ const TALK_RULES = `
 - Don't repeat yourself: nothing from "What you said lately" again, no opener, catchphrase or joke.
   Hail lines ("All Hail Trixie" and the like) are for a win or a big moment: never one that's in your
   last few lines, and never the same wording twice. Saying your own name: now and then, not every line.
-- Just talk, the way you would to friends: don't open by calling chat over or addressing them ("my
-  darlings", "chat", "everyone", "gather around"). Start right in what you're saying; "darlings"
+- Just talk, the way you would to friends: don't open by calling chat over or addressing them ("chess friends", "chat", "everyone", "gather around"). Start right in what you're saying; "chess friends"
   fits better mid-sentence, now and then.
 - No links, no emoji, no hashtags, no *actions in asterisks*. Plain spoken words (plus audio tags).
 `;

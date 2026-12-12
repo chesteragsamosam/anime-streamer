@@ -19,7 +19,7 @@ export const LENGTHS: Record<SpeechLength, { rule: string }> = {
     rule: "A full paragraph: four to seven sentences, about 70 to 120 words, flowing like a streamer talking to chat, with your reactions along the way.",
   },
   story: {
-    rule: "About 150 to 250 words of conversational rambling: turn the note into something chat wants to hear to the end, the way a streamer gets going on a topic. No introduction and no storyteller voice (never \"gather around\", \"story time\", \"let me tell you\", \"once upon a time\"), and don't open by addressing my darlings: start right in the topic. Build it up with details and your reactions and land it with a twist or a punchline. Every fact in the note stays; anything you add is your feelings and flair, never new facts.",
+    rule: "About 150 to 250 words of conversational rambling: turn the note into something chat wants to hear to the end, the way a streamer gets going on a topic. No introduction and no storyteller voice (never \"gather around\", \"story time\", \"let me tell you\", \"once upon a time\"), and don't open by addressing the audience: start right in the topic. Build it up with details and your reactions and land it with a twist or a punchline. Every fact in the note stays; anything you add is your feelings and flair, never new facts.",
   },
 };
 /**
@@ -115,7 +115,7 @@ export const FREESTYLE_TOPICS = [
   { key: "tal", label: "Mikhail Tal", ask: "Gush about Mikhail Tal, your hero, the Magician from Riga, and why you love sacrifices." },
   { key: "culture", label: "a chess meme", ask: "Bring up a chess meme or bit of chess culture you love (en passant, Bongcloud, \"Google en passant\", the London) and have fun with it." },
   { key: "tip", label: "a chess tip", ask: "Give chat one chess tip you believe in (an opening idea, an endgame rule, how to stop hanging pieces), in your own playful way." },
-  { key: "fans", label: "my darlings", ask: "Talk to your darlings, your fans: how much you like having them here, something you want to do with them." },
+  { key: "fans", label: "my chess friends", ask: "Talk to your chess friends: how much you like having them here, something you want to do with them." },
 ] as const;
 export type FreestyleTopic = (typeof FREESTYLE_TOPICS)[number];
 

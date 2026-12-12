@@ -152,3 +152,11 @@ test("long talks keep their emotion tags all the way through", () => {
   assert.equal(dialogueLine("transition_back_001")?.text, "I'm back! Well, technically I never left.");
   assert.equal(DIALOGUE.filter((l) => l.category === "transition").length, 23);
 });
+
+test("a saved intro with the retired nickname gives way to the current recording", () => {
+  const line = dialogueLine("intro_001")!;
+  const stale = { lineId: line.id, script: "[cheerful] Welcome, my darlings!", voiceId: "v", modelId: "m" };
+  const current = { ...stale, script: dialogueScript(line) };
+  assert.equal(lineClip(line, [stale], "v"), undefined);
+  assert.equal(lineClip(line, [stale, current], "v"), current);
+});
