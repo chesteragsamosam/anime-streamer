@@ -7,6 +7,7 @@ import type { ChatMessage, GameView, PlayerView, ViewerQueueView } from "@/share
 import { useFitScale, useOverlayFeed } from "./Overlay";
 import { SvgBoard } from "./SvgBoard";
 import { Avatar } from "./Avatar";
+import { MotionAvatar } from "./MotionAvatar";
 import { ChatPanel } from "./ChatPanel";
 import { Caption } from "./Caption";
 import { formatClock, usePlayerClock } from "./PlayerCard";
@@ -144,7 +145,7 @@ const sampleQueue: ViewerQueueView = {
   entries: ["Leo", "RookFan"].map((name) => ({ id: name, twitchUser: name, twitchName: name, lichessName: name, at: 0 })),
 };
 
-function NeonStage({ feed, demo = false, backdrop, fit, preview }: { feed?: Feed; demo?: boolean; backdrop: boolean; fit: boolean; preview: boolean }) {
+function NeonStage({ feed, demo = false, backdrop, fit, preview, motion }: Options & { feed?: Feed; demo?: boolean }) {
   const scale = useFitScale(fit, W, H);
   const state = feed?.state, game = demo ? sampleGame : state?.game;
   const yours = game?.trixieColor ?? "white", other = yours === "white" ? "black" : "white";
@@ -154,6 +155,7 @@ function NeonStage({ feed, demo = false, backdrop, fit, preview }: { feed?: Feed
   const review = state?.review && state.review.gameId === game?.id ? state.review : null;
   const frame = useReviewFrame(review, activeSpeech, feed?.audioClock);
   const size = Math.round(x(651));
+  const emotion = feed?.lineEmotion ?? state?.mood ?? "neutral";
   return <main className={css.stage} style={{ transform: fit ? `scale(${scale})` : undefined }} aria-label={demo ? "Trixie neon demo with sample data" : "Trixie neon overlay"}>
     {backdrop && <div className={css.backdrop} aria-hidden />}
     <div className={css.trim} aria-hidden />
@@ -175,8 +177,10 @@ function NeonStage({ feed, demo = false, backdrop, fit, preview }: { feed?: Feed
       {steps.map((k) => <span key={k}>{squareAt(k, 7, yours)[0]}</span>)}
     </div>
     <div className={`${css.region} ${css.hero}`} style={area(723, 139, 744, 638)}>
-      {demo ? <Art name="trixie_chair_cutout" className={css.still} /> :
-        <Avatar frameless emotion={feed?.lineEmotion ?? state?.mood ?? "neutral"} speech={activeSpeech?.output === "text" ? null : activeSpeech} clock={feed?.audioClock} />}
+      {motion ? <MotionAvatar emotion={emotion} speech={activeSpeech} clock={feed?.audioClock} reviewKey={review?.speech}
+        onMove={Boolean(game?.status === "started" && game.turn === yours)} /> :
+        demo ? <Art name="trixie_chair_cutout" className={css.still} /> :
+        <Avatar frameless emotion={emotion} speech={activeSpeech?.output === "text" ? null : activeSpeech} clock={feed?.audioClock} />}
     </div>
     <div className={`${css.region} ${css.nameplate}`} style={area(745, 696, 282, 66)}>Trixie <Art name="small_crown" /> <Art name="blue_slashes" /></div>
     <div className={`${css.region} ${css.chat}`} style={area(1328, 178, 320, 510)}>
@@ -195,7 +199,7 @@ function NeonStage({ feed, demo = false, backdrop, fit, preview }: { feed?: Feed
   </main>;
 }
 
-type Options = { preview: boolean; backdrop: boolean; fit: boolean };
+type Options = { preview: boolean; backdrop: boolean; fit: boolean; motion: boolean };
 function ConnectedNeon(props: Options) {
   const feed = useOverlayFeed(props.preview);
   return <NeonStage feed={feed} {...props} />;

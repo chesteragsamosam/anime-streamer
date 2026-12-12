@@ -432,3 +432,17 @@ stream data and the existing layered/lip-synced avatar. Never run two active
 The background and blue icons come from the Twitch UI asset pack. The SVG trim
 and existing vector chess pieces avoid baked labels and low-resolution edges.
 The golden last-move highlight on the original overlays is unchanged.
+
+### Neon facecam motion pilot
+
+Add `&avatar=motion` to the opt-in `/overlay?layout=neon` URL to try the
+black-coat sprite facecam at 1920 × 1080. The standard neon avatar, default overlay,
+and vertical overlay do not change. Use only one connected overlay source for live
+audio; use `&demo=1` to check the framing without Twitch, voice or sockets.
+
+The pilot looks down toward the board on Trixie's turn, looks back for chat replies,
+and shows the authored open-hand pose on a voiced postgame review cue. It uses the
+existing voice timing and distinguishes mouth openings using one authored open
+shape, so it is not the same as the original four drawn mouth layers. The eased
+shift is 2D: no full profiles, back views, or articulated fingers are included.
+Existing layered animation is the fallback if the pilot sprites cannot load.

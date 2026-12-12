@@ -1,0 +1,37 @@
+.camera {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse 56% 84% at 50% 67%, #000 70%, transparent 100%);
+}
+.actor {
+  position: absolute;
+  width: min(100%, 720px);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 13%, #000 86%, transparent 100%);
+  aspect-ratio: 1;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  transform-origin: center 86%;
+  transition: transform 360ms cubic-bezier(.2,.7,.3,1);
+}
+[data-motion-pose="board"] > .actor { transform: translateX(-51.1%) translateY(5px) rotate(-1.25deg); }
+[data-motion-pose="tactic"] > .actor { transform: translateX(-50.7%) translateY(-3px) rotate(-.6deg); }
+[data-motion-pose="explain"] > .actor { mask-image: linear-gradient(90deg, transparent, #000 6%, #000 86%, transparent); transform: translateX(-49.7%) translateY(-3px) rotate(.9deg); }
+.tile {
+  position: absolute;
+  inset: 0;
+  background-image: url("/trixie-motion/sprites.png");
+  background-size: 300% 200%;
+  background-repeat: no-repeat;
+}
+.mouth {
+  mask-image: radial-gradient(ellipse 5.6% 4.8% at 53.6% 50.1%, #000 69%, transparent);
+  transform-origin: 53.6% 50.1%;
+}
+.mouth[data-shape="small"] { transform: scale(.92,.72); }
+.mouth[data-shape="round"] { transform: scale(.76,.95); }
+@media (prefers-reduced-motion: reduce) {
+  .camera > .actor { transition: none; transform: translateX(-50%); }
+}

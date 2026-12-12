@@ -105,7 +105,7 @@ function useManifest(): Manifest | null | undefined {
 }
 
 /** The mouth shape for this moment of the current line, following its timing. */
-function useMouth(speech: Speech | null, clock?: () => number | null): MouthShape {
+export function useMouth(speech: Speech | null, clock?: () => number | null): MouthShape {
   const [shape, setShape] = useState<MouthShape>("closed");
   const frames = useMemo(() => {
     if (!speech) return [];
@@ -133,7 +133,7 @@ function useMouth(speech: Speech | null, clock?: () => number | null): MouthShap
 }
 
 /** Natural blinking: every few seconds, sometimes twice in a row. */
-function useBlink(enabled: boolean): boolean {
+export function useBlink(enabled: boolean): boolean {
   const [closed, setClosed] = useState(false);
   useEffect(() => {
     if (!enabled) return;

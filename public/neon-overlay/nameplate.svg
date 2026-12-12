@@ -2,10 +2,14 @@
   <defs>
     <linearGradient id="surface" x2=".36" y2="1"><stop stop-color="#215d8e"/><stop offset=".36" stop-color="#102c4d"/><stop offset="1" stop-color="#030d1e"/></linearGradient>
     <linearGradient id="edge"><stop stop-color="#84edff"/><stop offset=".18" stop-color="#e2fdff"/><stop offset=".55" stop-color="#1e7acc"/><stop offset=".87" stop-color="#39c4ff"/><stop offset="1" stop-color="#065daa"/></linearGradient>
+    <linearGradient id="reflection" gradientUnits="userSpaceOnUse" x1="32" x2="244">
+      <stop stop-color="#48e8ff"/><stop offset=".24" stop-color="#edfdff"/><stop offset=".55" stop-color="#31c6ff" stop-opacity=".38"/><stop offset="1" stop-color="#298cff" stop-opacity="0"/>
+    </linearGradient>
     <filter id="shine" x="-25%" y="-60%" width="150%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>
     <path id="shape" d="M6 46 32 8H242L275 58H16Z"/>
   </defs>
   <use href="#shape" fill="url(#surface)" stroke="#1197ff" stroke-width="7" opacity=".8" filter="url(#shine)"/>
   <use href="#shape" fill="url(#surface)" stroke="url(#edge)" stroke-width="2.4" stroke-linejoin="round"/>
-  <path d="M7 46 32 8h42M7 46l10 12h50m146-50h29l15 23" fill="none" stroke="#c8faff" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M7 46 32 8M7 46l10 12h32" fill="none" stroke="#c8faff" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M32 8h210" fill="none" stroke="url(#reflection)" stroke-width="2.1"/>
 </svg>

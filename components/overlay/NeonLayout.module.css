@@ -15,10 +15,10 @@
 .playerIdentity{flex:1 1 0;min-width:0}
 .playerLabel{color:#c3ddf4;font-size:22px;font-weight:700;white-space:nowrap}
 .turnDot{margin-right:9px;color:#51d6fb}
-.clock{display:grid;place-items:center;isolation:isolate;position:relative;height:86px;flex:0 0 31%;min-width:0;font:bold 57px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;clip-path:polygon(9% 0,91% 0,100% 50%,91% 100%,9% 100%,0 50%);background:#478ac5}
+.clock{display:grid;place-items:center;isolation:isolate;position:relative;height:86px;flex:0 0 31%;min-width:0;font:bold 57px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;clip-path:polygon(9% 0,91% 0,100% 50%,91% 100%,9% 100%,0 50%);background:linear-gradient(150deg,#8babff 3%,#5f75c6 34%,#1589de 58%,#42e9ff 88%)}
 .clock::before{content:"";position:absolute;inset:2px;clip-path:inherit;background:#061325;z-index:-1}
-.clock[data-active=true]{color:#041529;background:#c3f5ff}
-.clock[data-active=true]::before{background:linear-gradient(135deg,#dcf5ff,#82d6fa)}
+.clock[data-active=true]{color:#041529;background:linear-gradient(135deg,#eafbff,#4ac6ff 43%,#b1efff 78%,#359ce0)}
+.clock[data-active=true]::before{background:linear-gradient(135deg,#e6f9ff,#bfeaff 42%,#71cdf9)}
 .clock[data-active=true][data-low=true]::before{background:#ffd88d}
 .vs{width:80px;height:99px;object-fit:contain;justify-self:center}
 .hero{z-index:1}
