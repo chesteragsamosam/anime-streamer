@@ -198,7 +198,7 @@ function PngTuber({
 }) {
   return (
     <>
-      {/* Keep the moon and the lamp visible at the edges of the webcam */}
+      {/* Center the gaming chair behind her shoulders */}
       <div
         className="absolute inset-0"
         style={{ backgroundImage: `url(${ROOM})`, backgroundSize: "cover", backgroundPosition: "center top" }}

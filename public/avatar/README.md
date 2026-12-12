@@ -60,9 +60,8 @@ until you pick "Follow the game" again. `angry` is only used when you or a line 
 
 ## Room
 
-`room.jpg` is the twilight bedroom behind her. The webcam uses a top-centered cover crop
-so the moon stays visible above the skyline. A soft glow in her mood’s colour sits between
-the room and her.
+`room.jpg` shows a gaming chair in a windowless bedroom. The top-centered cover crop
+keeps the headrest behind Trixie. A soft glow in her mood’s colour sits between the room and her.
 
 ## Webcam still
 
