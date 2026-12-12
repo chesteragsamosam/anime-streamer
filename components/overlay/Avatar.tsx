@@ -198,10 +198,10 @@ function PngTuber({
 }) {
   return (
     <>
-      {/* Her room, framed so the chair's headrest sits behind her head */}
+      {/* Keep the moon and the lamp visible at the edges of the webcam */}
       <div
         className="absolute inset-0"
-        style={{ backgroundImage: `url(${ROOM})`, backgroundSize: "130% auto", backgroundPosition: "93% 15%" }}
+        style={{ backgroundImage: `url(${ROOM})`, backgroundSize: "cover", backgroundPosition: "center top" }}
         aria-hidden
       />
       {/* Soft mood-coloured glow behind her, so she stands out from the dark chair */}
