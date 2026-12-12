@@ -52,7 +52,7 @@ test("her version is used when it keeps to the facts", async () => {
 });
 
 test("anything beyond the facts falls back to the plain line", async () => {
-  for (const text of ["Ouch, Nbd2 was the move.", "The engine says I'm minus three.", "Next time I should take on c4."]) {
+  for (const text of ["I sacrificed my bishop on a6!", "I meant to do that!", "[sighs] Bye, bishop.", "Ouch, Nbd2 was the move.", "The engine says I'm minus three.", "Next time I should take on c4."]) {
     const { rephraser } = setup(() => said(text));
     assert.equal(await rephraser.rephrase(SPOKEN), null, text);
   }
@@ -77,8 +77,8 @@ test("it never asks while paid calls are off, busy, or rate limited", async () =
   const first = busy.rephraser.rephrase(SPOKEN);
   assert.equal(busy.rephraser.ready(), false, "one at a time");
   assert.equal(await busy.rephraser.rephrase(SPOKEN), null);
-  answer({ ok: true, line: { text: "[sighs] Bye, bishop.", emotion: "sad" }, usage: USAGE });
-  assert.deepEqual(await first, { text: "[sighs] Bye, bishop.", emotion: "sad" });
+  answer({ ok: true, line: { text: "[sighs] I lost my bishop on a6.", emotion: "sad" }, usage: USAGE });
+  assert.deepEqual(await first, { text: "[sighs] I lost my bishop on a6.", emotion: "sad" });
   assert.equal(busy.calls.length, 1);
 
   let now = 1_000;

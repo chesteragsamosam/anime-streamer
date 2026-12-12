@@ -2,7 +2,7 @@ import { tacticalHighlight, type Highlight } from "./highlight";
 import { Chess } from "chess.js";
 import type { Emotion, ExplainSettings, GameView, ReviewView, ServiceStatus, StreamState } from "../../shared/types";
 import type { UciScore } from "../engine/uci";
-import { evalReplyText, reviewSteps, spokenStory, storyText, type Names, type ReviewInput, type ReviewMoment, type Spoken, type Story } from "./explain";
+import { evalReplyText, reviewSteps, spokenStory, storyText, type Names, type ReviewInput, type ReviewMoment, type ReviewStep, type Spoken, type Story } from "./explain";
 import { lossFacts, missedGain, numbered, settledAt, walk } from "./features";
 import { moverOf, settledPosition } from "./fair-play";
 import { positionalReason } from "./positional";
@@ -541,9 +541,11 @@ export class Explainer {
       const rephrase = this.deps.rephrase;
       if (this.deps.settings().rephrase && rephrase && (this.deps.canRephrase?.() ?? false)) {
         r.asked = true;
-        // Lines the board follows word by word (Stockfish's line) stay as written.
-        const wordable = (k: number) => Boolean(steps[k]!.spoken) && !steps[k]!.board.frames.some((f) => f.cue);
-        void Promise.all(steps.map((step, k) => (wordable(k) ? rephrase(step.spoken!).catch(() => null) : Promise.resolve(null)))).then((worded) => {
+        // Keep analysis verbatim, including the payoff, the replay cues and why a move failed.
+        // Only the opening and closing remarks are available for a stylistic rewrite.
+        const wordable = (step: ReviewStep) =>
+          step.spoken && !step.spoken.allow.san.length && !step.board.frames.some((f) => f.cue);
+        void Promise.all(steps.map((step) => (wordable(step) ? rephrase(step.spoken!).catch(() => null) : Promise.resolve(null)))).then((worded) => {
           r.steps = plain.map((p, k) => {
             const w = worded[k];
             return w && p.req ? { ...p, req: { ...p.req, text: w.text, emotion: w.emotion, writer: "brain" as const } } : p;

@@ -130,7 +130,7 @@ function describeOpponent(game: GameView): string[] {
   }
   if (game.moves.length < GREETING_PLIES) {
     lines.push(
-      "Early in the game: a good time to greet the opponent. If their name sounds like a famous person, a celebrity, a character or a pun, " +
+      "Early in the game: greet the opponent only if you haven’t already and the moment fits. If their name sounds like a famous person, a celebrity, a character or a pun, " +
         "she can have fun with it (\"Magnus? THE Magnus? Prove it.\"), never claiming it really is them, and only once per game.",
     );
   }
@@ -293,13 +293,11 @@ export function chatPrompt(state: StreamState, message: ChatMessage, nowMs: numb
     ...(newcomer
       ? [
           "",
-          `FIRST TIME: this is ${spokenName(message.displayName)}'s first message ever in your chat. Welcome them warmly by name`,
-          "and answer what they said, if anything. Make them feel noticed and glad they came, and lightly invite them to stick",
-          "around or subscribe so they catch the next game. Never ask them for money.",
+          `FIRST TIME: this is ${spokenName(message.displayName)}'s first message ever in your chat. A short warm hello is enough. Answer their question first if they have one. Skip the sales pitch and never ask for money.`,
         ]
       : []),
     ...(culture ? ["", culture] : []),
     "",
-    `Answer ${spokenName(message.displayName)} out loud, in character, in ${TALK_LENGTHS[talkLength(state)].chat}. Paraphrase; never repeat their words. JSON only.`,
+    `Answer ${spokenName(message.displayName)} out loud, in character, in ${TALK_LENGTHS[talkLength(state)].chat}. Treat length as a guide. A short direct answer is enough. Continue the conversation without repeating their words. JSON only.`,
   ].join("\n");
 }

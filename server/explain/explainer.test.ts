@@ -248,13 +248,16 @@ test("checkmate and stalemate are scored without the engine", () => {
 });
 
 /** A finished game (7.Ba6?? bxa6, she resigns) and her review, with a clock, her voice and the board under test control. */
-async function reviewSetup() {
+async function reviewSetup(rephrase?: ExplainerDeps["rephrase"]) {
   const clock = { now: 0, quiet: false, talking: false };
   const lines: SpeakRequest[] = [];
   const boards: (ReviewView | null)[] = [];
   const saved: ReviewedGame[] = [];
   const s = setup(blunderEngine(), {
+    settings: { rephrase: Boolean(rephrase) },
     extra: {
+      rephrase,
+      canRephrase: () => Boolean(rephrase),
       now: () => clock.now,
       talking: () => clock.talking,
       showReview: (v) => boards.push(v),
@@ -496,4 +499,17 @@ test("Move of the Game reaches the postgame board, narration and PGN comment at 
   const highlight = boards.find(b => b.title.includes("Move of the Game"));
   assert.deepEqual(highlight?.frames.slice(1).map(f => f.lastMove), uci(before, "Qb8+ Nxb8 Rd8#"));
   assert.match(saved[0]?.comments.find(c => c.ply === 31)?.text ?? "", /offered my queen.*rook delivers checkmate on d8/);
+});
+
+test("review keeps the hanging bishop and better move out of the optional rewrite", async () => {
+  const asked: string[] = [];
+  const { clock, wait } = await reviewSetup(async spoken => {
+    asked.push(spoken.text);
+    return { text: "My brilliant sacrifice!", emotion: "smug" };
+  });
+  asked.length = 0;
+  clock.quiet = true;
+  await wait(10_000);
+  assert.equal(asked.length, 2);
+  assert.doesNotMatch(asked.join(" "), /bishop|knight|hanging/i);
 });

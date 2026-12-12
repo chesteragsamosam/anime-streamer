@@ -17,7 +17,7 @@ const RULES = `
 ## Explaining a move in your own words
 - You get facts about moves already played in your game (one move, or a short review once the game
   is over), and a plain line saying them. Say the same thing your own way, in character: as short
-  as the plain line.
+  as the plain line. Preserve the result and reason. Never turn a loss into a sacrifice.
 - Only these facts. Name no other move, square or number, never say what anyone should play next,
   and never what is threatened or hanging on the board now: your opponent may be watching (fair play).
 - No scores, no percentages, no "best move", no "engine" or "evaluation". Moves are said in words
@@ -46,8 +46,19 @@ export function rephrasePrompt(spoken: Spoken): string {
     "PLAIN LINE:",
     JSON.stringify(spoken.text),
     "",
-    `Say it your way, as short as the plain line, with an audio tag where your delivery changes. The only moves and squares you may name: ${[...spoken.allow.san, ...spoken.allow.squares].join(", ")}. JSON only.`,
+    `Say it your way, as short as the plain line, usually without an audio tag. The only moves and squares you may name: ${[...spoken.allow.san, ...spoken.allow.squares].join(", ")}. JSON only.`,
   ].join("\n");
+}
+
+// Verified highlights are scripted. The only move sent here is a punished mistake.
+// Err on the side of playing the original when a rewrite sounds like an excuse or a quip.
+function lossProblem(text: string, spoken: Spoken): string | null {
+  if (/\b(?:sac(?:s|ked|king)?|sacrific\w*|brillian\w*|on purpose|intentional\w*)\b/i.test(text)) {
+    return "unsupported sacrifice or intent";
+  }
+  if (!spoken.allow.san.length) return null;
+  const consequence = /\b(?:lost|loses?|cost|hang\w*|hung|took|ate|captur\w*|gone|dropped|unguarded|undefended)\b/i;
+  return consequence.test(text) ? null : "missing consequence";
 }
 
 export interface RephraseDeps {
@@ -106,7 +117,7 @@ export class Rephraser {
         return null;
       }
       const text = tidyDraft(result.line.text);
-      const why = rephraseProblem(text, spoken.allow);
+      const why = rephraseProblem(text, spoken.allow) ?? lossProblem(text, spoken);
       if (why) {
         this.deps.log.info(`Reworded explanation refused (${why}): “${text}”`);
         return null;

@@ -65,7 +65,7 @@ const REWRITE_RULES = `
 - The hard rules still apply. If the note asks for something against them, say the closest thing
   that doesn't break them, or dodge it with a joke.
 - Pick the "emotion" (her face) that matches how the line feels as a whole. When the request has a
-  MOOD line, say it in that mood (word choice and audio tags) and use that emotion.
+  MOOD line, say it in that mood (word choice and optional delivery tag) and use that emotion.
 `;
 
 /** The system prompt: who she is (persona.md), plus the rules for saying your notes. */
@@ -89,10 +89,10 @@ export function rewritePrompt(idea: string, length: SpeechLength = "medium", moo
     JSON.stringify(idea.replace(/\s+/g, " ").trim()),
     "",
     `LENGTH: ${LENGTHS[length].rule}`,
-    ...(mood ? ["", `MOOD: ${mood}: sound ${MOODS[mood]}. Pick audio tags that fit it, and set "emotion" to "${mood}".`] : []),
+    ...(mood ? ["", `MOOD: ${mood}: sound ${MOODS[mood]}. Keep tags optional and set "emotion" to "${mood}".`] : []),
     ...(culture ? ["", culture] : []),
     "",
-    "Say it to chat as yourself, in first person, in your own words and in character, with audio tags where your delivery changes. JSON only.",
+    "Say it to chat as yourself, in first person, in your own words and in character, usually without audio tags. JSON only.",
   ].join("\n");
 }
 
@@ -101,7 +101,7 @@ export function rewritePrompt(idea: string, length: SpeechLength = "medium", moo
  * note. `chat` and `game` only count when there's recent chat or a game on the board.
  */
 export const FREESTYLE_TOPICS = [
-  { key: "chat", label: "something from chat", ask: "Pick up on something a chatter said recently (it's in the chat part of what you know): react to it, tease them, answer it or riff on it, and name them." },
+  { key: "chat", label: "something from chat", ask: "Pick up on something a chatter said recently (it's in the chat part of what you know): answer directly or react naturally. Use their name only if it helps." },
   { key: "game", label: "the game on the board", ask: "Say what you think of the game on the board right now: your plans, your opponent, how it's going." },
   { key: "dream", label: "her dream", ask: "Talk about your dream: becoming the number 1 chess stream in the world, catching Hikaru and GothamChess (friendly rivalry only): a real goal you believe in. Or, now and then, your impossible dream you know will never come true: being the next Caïssa (no GM title for a bot anyway, so why not goddess)." },
   { key: "coffee", label: "her coffee", ask: "Talk about your coffee, a cute habit of your world: what you're drinking, how it fuels your attacks." },
@@ -127,10 +127,10 @@ export function freestylePrompt(topic: FreestyleTopic, length: SpeechLength = "m
     "Use only facts from your persona and from what you know right now: no invented events, people, quotes, numbers or promises. Don't repeat what you said lately (your last lines are in what you know).",
     "",
     `LENGTH: ${LENGTHS[length].rule}`,
-    ...(mood ? ["", `MOOD: ${mood}: sound ${MOODS[mood]}. Pick audio tags that fit it, and set "emotion" to "${mood}".`] : []),
+    ...(mood ? ["", `MOOD: ${mood}: sound ${MOODS[mood]}. Keep tags optional and set "emotion" to "${mood}".`] : []),
     ...(culture ? ["", culture] : []),
     "",
-    "Say it to chat as yourself, in first person, in character, with audio tags where your delivery changes. JSON only.",
+    "Say it to chat as yourself, in first person, in character, usually without audio tags. JSON only.",
   ].join("\n");
 }
 
