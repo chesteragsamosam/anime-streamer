@@ -30,3 +30,7 @@ The sheet is 1536 × 2288 pixels. Each cell is 192 × 208 pixels. Count columns 
 | 10 | Clockwise gaze, 180° to 337.5° | 8 directions in 22.5° steps |
 
 Use only the listed frames in each row. Trailing cells are transparent.
+
+## Face-only Trixie
+
+The white-and-icy-blue [face-only sprite sheet](./close-up/spritesheet.png) uses the same cell sizes and frame map as the full-body sheet. Use `/trixie-chibi/close-up/spritesheet.png` in your project, or embed `/trixie-chibi/close-up/idle.html` for a transparent 192 × 208 idle loop. [Preview all face-only poses](./close-up/preview.gif).

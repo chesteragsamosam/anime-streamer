@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trixie · Face-only idle</title>
+<style>
+  body { margin: 0; background: transparent; overflow: hidden; }
+  .trixie {
+    width: 192px;
+    height: 208px;
+    background: url("./spritesheet.png") no-repeat;
+    animation: idle 1.2s steps(6, end) infinite;
+  }
+  @keyframes idle { to { background-position-x: -1152px; } }
+</style>
+<div class="trixie" role="img" aria-label="Close-up of Trixie idling"></div>
+</html>
