@@ -1,6 +1,8 @@
 import { Overlay } from "@/components/overlay/Overlay";
 
-type Search = Promise<{ preview?: string; bg?: string; fit?: string }>;
+import { NeonOverlay } from "@/components/overlay/NeonOverlay";
+
+type Search = Promise<{ preview?: string; bg?: string; fit?: string; layout?: string; demo?: string }>;
 
 /**
  * OBS Browser Source: http://127.0.0.1:3000/overlay  (Width 1920, Height 1080)
@@ -10,5 +12,6 @@ type Search = Promise<{ preview?: string; bg?: string; fit?: string }>;
  */
 export default async function OverlayPage({ searchParams }: { searchParams: Search }) {
   const q = await searchParams;
+  if (q.layout === "neon") return <NeonOverlay demo={q.demo === "1"} preview={q.preview === "1"} backdrop={q.bg !== "0"} fit={q.fit === "1"} />;
   return <Overlay preview={q.preview === "1"} backdrop={q.bg !== "0"} fit={q.fit === "1"} />;
 }

@@ -11,7 +11,7 @@ import { captionAt, captionPages, lineTiming, type CaptionPage } from "@/shared/
  * short lead-in, a hang after she finishes, a minimum time up, and a blank beat in pauses.
  * Follows the audio's clock (the wall clock for silent lines), the same way her lip-sync does.
  */
-export function Caption({ speech, clock, size = 20 }: { speech: Speech | null; clock?: () => number | null; size?: number }) {
+export function Caption({ speech, clock, size = 20, neon = false }: { speech: Speech | null; clock?: () => number | null; size?: number; neon?: boolean }) {
   // The line on screen. It outlives `speech` by the hang time: the server ends the line when the
   // audio ends, but the last words stay up a moment so they can be read.
   const [line, setLine] = useState<{ id: string; pages: CaptionPage[] } | null>(null);
@@ -67,8 +67,9 @@ export function Caption({ speech, clock, size = 20 }: { speech: Speech | null; c
         className="text-center font-pop font-medium leading-[1.4]"
         style={{
           fontSize: size,
-          color: "var(--color-tip-deep)",
-          WebkitTextStroke: `${Math.round((size * 3) / 20)}px #FFFFFF`,
+          color: neon ? "#f3faff" : "var(--color-tip-deep)",
+          WebkitTextStroke: neon ? undefined : `${Math.round((size * 3) / 20)}px #FFFFFF`,
+          fontStyle: neon ? "italic" : undefined,
           paintOrder: "stroke fill",
           filter: "drop-shadow(0 2px 6px rgb(35 37 42 / 35%))",
         }}

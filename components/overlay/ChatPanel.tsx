@@ -30,35 +30,39 @@ function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export function ChatPanel({ messages, highlightId }: { messages: ChatMessage[]; highlightId?: string }) {
-  const visible = messages.slice(-14);
+export function ChatPanel({ messages, highlightId, transparent = false }: { messages: ChatMessage[]; highlightId?: string; transparent?: boolean }) {
+  const visible = messages.slice(transparent ? -4 : -14);
   return (
-    <div className="panel tone-tip flex h-full flex-col p-4">
+    <div className={transparent ? "flex h-full flex-col text-white" : "panel tone-tip flex h-full flex-col p-4"}>
       {/* Where to find her, then the chat itself */}
       <div className="mb-3 flex items-center justify-between gap-3 px-1">
-        <SocialHandle />
-        <span className="panel-eyebrow shrink-0">Chat</span>
+        {transparent ? (
+          <span className="flex items-center gap-2 text-[24px] font-bold uppercase italic">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/neon-overlay/chat_bubble.png" alt="" width={37} height={28} /> Live chat
+          </span>
+        ) : <><SocialHandle /><span className="panel-eyebrow shrink-0">Chat</span></>}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden">
-        {visible.length === 0 && <p className="text-[19px] font-medium text-jacket-mute">Say hi to Trixie! ♡</p>}
+      <div className={`flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden ${transparent ? "" : "justify-end"}`}>
+        {visible.length === 0 && <p className={`text-[19px] font-medium ${transparent ? "text-white" : "text-jacket-mute"}`}>Say hi to Trixie! ♡</p>}
         {visible.map((m) => {
           const hot = m.id === highlightId;
           return (
             <div
               key={m.id}
-              className="rounded-xl px-3 py-1.5 text-[19px] leading-snug transition-colors duration-300"
+              className={`[overflow-wrap:anywhere] px-3 py-1.5 leading-snug transition-colors duration-300 ${transparent ? "text-[22px]" : "rounded-xl text-[19px]"}`}
               style={{
                 animation: "fade-up 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both",
-                background: hot ? "linear-gradient(90deg, rgb(108 180 238 / 40%), rgb(108 180 238 / 12%))" : "transparent",
-                boxShadow: hot ? "inset 4px 0 0 #3D97E0" : undefined,
+                background: hot && !transparent ? "linear-gradient(90deg, rgb(108 180 238 / 40%), rgb(108 180 238 / 12%))" : "transparent",
+                boxShadow: hot && !transparent ? "inset 4px 0 0 #3D97E0" : undefined,
               }}
             >
               <RoleBadge badges={m.badges} />
-              <span className="font-bold" style={{ color: nameColor(m) }}>
+              <span className="font-bold" style={{ color: transparent ? "#8ee9ff" : nameColor(m) }}>
                 {m.displayName}
               </span>
-              <span className="text-jacket-mute">: </span>
-              <span className="break-words text-jacket">
+              <span className={transparent ? "text-white" : "text-jacket-mute"}>: </span>
+              <span className={`break-words ${transparent ? "text-white" : "text-jacket"}`}>
                 {m.parts
                   ? m.parts.map((p, i) =>
                       p.type === "emote" ? (
@@ -74,13 +78,13 @@ export function ChatPanel({ messages, highlightId }: { messages: ChatMessage[]; 
           );
         })}
       </div>
-      <div className="mt-3 flex gap-1.5 border-t border-white/70 px-1 pt-3">
+      {!transparent && <div className="mt-3 flex gap-1.5 border-t border-white/70 px-1 pt-3">
         {COMMANDS.map((c) => (
           <span key={c} className="chip !px-2.5 !text-[13px]">
             {c}
           </span>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

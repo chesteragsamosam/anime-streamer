@@ -32,7 +32,7 @@ const layerUrl = (set: string, layer: string) => `/avatar/trixie_${set}_${layer}
  * art the overlay shows the webcam still.
  */
 /** captionSize: the caption's font size in px (bigger on the vertical layout). */
-export function Avatar({ emotion, speech, clock, captionSize }: { emotion: Emotion; speech: Speech | null; clock?: () => number | null; captionSize?: number }) {
+export function Avatar({ emotion, speech, clock, captionSize, frameless = false }: { emotion: Emotion; speech: Speech | null; clock?: () => number | null; captionSize?: number; frameless?: boolean }) {
   const manifest = useManifest();
   const set = manifest?.[emotion]?.includes("base") ? emotion : manifest?.neutral?.includes("base") ? "neutral" : null;
   const layers = set ? (manifest?.[set] ?? []) : [];
@@ -46,9 +46,9 @@ export function Avatar({ emotion, speech, clock, captionSize }: { emotion: Emoti
   const [camBroken, setCamBroken] = useState(false);
 
   return (
-    <div className={`panel tone-tip relative h-full overflow-hidden ${speaking ? "panel-live" : ""}`}>
+    <div className={`relative h-full overflow-hidden ${frameless ? "" : `panel tone-tip ${speaking ? "panel-live" : ""}`}`}>
       {set ? (
-        <PngTuber sets={usableSets(manifest)} set={set} mouth={mouthLayer(shape, layers)} blinking={blinking} mood={mood} />
+        <PngTuber sets={usableSets(manifest)} set={set} mouth={mouthLayer(shape, layers)} blinking={blinking} mood={mood} frameless={frameless} />
       ) : manifest === undefined ? null : camBroken ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src="/avatar/placeholder.svg" alt="Trixie" className="absolute inset-0 h-full w-full object-contain" />
@@ -76,9 +76,9 @@ export function Avatar({ emotion, speech, clock, captionSize }: { emotion: Emoti
         </>
       )}
       {/* What she's saying, word by word with her mouth */}
-      <div className="absolute inset-x-4 bottom-4 flex justify-center">
+      {!frameless && <div className="absolute inset-x-4 bottom-4 flex justify-center">
         <Caption speech={speech} clock={clock} size={captionSize} />
-      </div>
+      </div>}
     </div>
   );
 }
@@ -189,21 +189,23 @@ function PngTuber({
   mouth,
   blinking,
   mood,
+  frameless,
 }: {
   sets: [string, string[]][];
   set: string;
   mouth: string | null;
   blinking: boolean;
   mood: { a: string; b: string };
+  frameless: boolean;
 }) {
   return (
     <>
       {/* Center the gaming chair behind her shoulders */}
-      <div
+      {!frameless && <div
         className="absolute inset-0"
         style={{ backgroundImage: `url(${ROOM})`, backgroundSize: "cover", backgroundPosition: "center top" }}
         aria-hidden
-      />
+      />}
       {/* Soft mood-coloured glow behind her, so she stands out from the dark chair */}
       <div
         className="absolute inset-0"

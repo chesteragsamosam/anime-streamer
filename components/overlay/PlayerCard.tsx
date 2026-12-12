@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { OpponentInfo, PlayerView } from "@/shared/types";
 
-function formatClock(ms: number) {
+export function formatClock(ms: number) {
   const total = Math.max(0, ms);
   const m = Math.floor(total / 60_000);
   const s = Math.floor((total % 60_000) / 1000);
@@ -20,6 +20,13 @@ function useNow(active: boolean, ms = 100) {
     return () => clearInterval(t);
   }, [active, ms]);
   return now;
+}
+
+/** Shared countdown for every overlay skin; the inactive side stays still. */
+export function usePlayerClock(clockMs: number | undefined, active: boolean, clockAt: number) {
+  const ticking = active && clockMs !== undefined;
+  const now = useNow(ticking);
+  return clockMs === undefined ? undefined : clockMs - (ticking ? Math.max(0, now - clockAt) : 0);
 }
 
 /** Trixie's running clock wears her hair-tip blue; her opponent's wears her jacket black. */
@@ -54,9 +61,7 @@ export interface PlayerRowProps {
  */
 export function PlayerRow({ player, color, isTrixie, toMove, running, clockAt, info, size = "md" }: PlayerRowProps & { size?: PlayerSize }) {
   const z = SIZE[size];
-  const ticking = running && toMove && player?.clockMs !== undefined;
-  const now = useNow(ticking);
-  const remaining = player?.clockMs !== undefined ? player.clockMs - (ticking ? now - clockAt : 0) : undefined;
+  const remaining = usePlayerClock(player?.clockMs, running && toMove, clockAt);
   const low = remaining !== undefined && remaining < 20_000;
   const live = toMove && running;
   const look = isTrixie ? CLOCK.trixie : CLOCK.opponent;

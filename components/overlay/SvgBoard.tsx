@@ -68,6 +68,7 @@ export function SvgBoard({
   arrows = [],
   marks = [],
   size,
+  skin = "classic",
 }: {
   fen?: string;
   orientation: Side;
@@ -79,8 +80,10 @@ export function SvgBoard({
   /** Squares ringed under the pieces (what she's talking about). */
   marks?: string[];
   size: number;
+  skin?: "classic" | "neon";
 }) {
   const glow = useId();
+  const neon = skin === "neon";
   const prev = useRef<Placed[]>([]);
   const count = useRef(0);
   const board = useMemo(() => readFen(fen), [fen]);
@@ -140,14 +143,17 @@ export function SvgBoard({
         </defs>
 
         {/* Squares: one light sheet with the dark squares on it (light square top-left). */}
-        <rect width={8} height={8} fill={LIGHT} />
+        <rect width={8} height={8} fill={neon ? "#c2def3" : LIGHT} />
         {GRID.flatMap((y) =>
-          GRID.filter((x) => (x + y) % 2 === 1).map((x) => <rect key={`${x}${y}`} x={x} y={y} width={1} height={1} fill={DARK} shapeRendering="crispEdges" />),
+          GRID.filter((x) => (x + y) % 2 === 1).map((x) => <rect key={`${x}${y}`} x={x} y={y} width={1} height={1} fill={neon ? "#3c74a3" : DARK} shapeRendering="crispEdges" />),
         )}
 
-        {lastMoveSquares(lastMove).map((sq) => {
+        {lastMoveSquares(lastMove).map((sq, i) => {
           const [x, y] = at(sq);
-          return <rect key={`lm${sq}`} x={x} y={y} width={1} height={1} fill={LAST_MOVE} shapeRendering="crispEdges" />;
+          return <g key={`lm${sq}`} transform={`translate(${x} ${y})`}>
+            <rect width={1} height={1} fill={neon ? (i === 0 ? "#65bcf4" : "#149bea") : LAST_MOVE} shapeRendering="crispEdges" />
+            {neon && i === 1 && <path d="M.04 .24V.04H.24 M.76 .04H.96V.24 M.04 .76V.96H.24 M.76 .96H.96V.76" fill="none" stroke="#effcff" strokeWidth=".035" />}
+          </g>;
         })}
         {kingInCheck && (() => {
           const [x, y] = at(kingInCheck);
@@ -160,7 +166,7 @@ export function SvgBoard({
         })}
 
         {/* Coordinates inside the edge squares, as on lichess.org: ranks top-right, files bottom-left. */}
-        <g fontSize={0.19} fontWeight={700}>
+        {!neon && <g fontSize={0.19} fontWeight={700}>
           {GRID.map((y) => {
             const sq = squareAt(7, y, orientation);
             return (
@@ -177,7 +183,7 @@ export function SvgBoard({
               </text>
             );
           })}
-        </g>
+        </g>}
 
         {/* Pieces. A new orientation redraws them in place instead of sliding across the board. */}
         <g key={orientation}>

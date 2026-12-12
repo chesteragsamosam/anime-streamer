@@ -417,3 +417,18 @@ scripts/                one-off tools (Lichess bot upgrade, `pnpm explain`)
 ```
 
 Brand: CAISSA "Board Core": Outfit, navy, Trust Blue, Signal Cyan.
+
+### Optional Angular Neon landscape overlay
+
+For an isolated design check, open
+`http://127.0.0.1:3000/overlay?layout=neon&demo=1&fit=1`.
+Demo data and the provided Trixie cutout are static; this mode does not connect to
+the stream or acknowledge speech. The regular `/overlay` and `/overlay/vertical`
+are unchanged. To opt in in an OBS test scene, use
+`http://127.0.0.1:3000/overlay?layout=neon` at 1920 × 1080. This uses existing
+stream data and the existing layered/lip-synced avatar. Never run two active
+(non-demo) OBS overlay sources at once. `bg=0` removes the chess backdrop.
+
+The background and blue icons come from the Twitch UI asset pack. The SVG trim
+and existing vector chess pieces avoid baked labels and low-resolution edges.
+The golden last-move highlight on the original overlays is unchanged.

@@ -1,0 +1,51 @@
+.stage{position:relative;isolation:isolate;overflow:hidden;color:#f2f9ff;font-family:system-ui,sans-serif;width:1920px;height:1080px;transform-origin:top left}
+.backdrop,.trim{pointer-events:none;position:absolute;inset:0;background-size:100% 100%;background-repeat:no-repeat}
+.backdrop{background-image:linear-gradient(180deg,#020b1bcc,#041328a6 56%,#06132875),url(/neon-overlay/background.png)}
+.trim{z-index:2;background-image:url(/neon-overlay/neon-trim.svg)}
+.region{position:absolute;box-sizing:border-box;z-index:3}
+.board{isolation:isolate}
+.coords{position:absolute;display:grid;text-align:center;font-size:27px;font-weight:800;text-shadow:0 2px 5px #050b17}
+.coords span{align-self:center}
+.ranks{grid-template-rows:repeat(8,1fr)}
+.files{grid-template-columns:repeat(8,1fr)}
+.score{display:grid;grid-template-columns:minmax(0,1fr) 98px minmax(0,1fr);align-items:center;gap:16px;padding:0 62px}
+.player{min-width:0;display:flex;gap:18px;align-items:center}
+.local{flex-direction:row-reverse;text-align:right}
+.player img{width:78px;height:74px;object-fit:contain;flex:none}
+.playerIdentity{flex:1 1 0;min-width:0}
+.playerLabel{color:#c3ddf4;font-size:22px;font-weight:700;white-space:nowrap}
+.turnDot{margin-right:9px;color:#51d6fb}
+.clock{display:grid;place-items:center;isolation:isolate;position:relative;height:86px;flex:0 0 31%;min-width:0;font:bold 57px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;clip-path:polygon(9% 0,91% 0,100% 50%,91% 100%,9% 100%,0 50%);background:#478ac5}
+.clock::before{content:"";position:absolute;inset:2px;clip-path:inherit;background:#061325;z-index:-1}
+.clock[data-active=true]{color:#041529;background:#c3f5ff}
+.clock[data-active=true]::before{background:linear-gradient(135deg,#dcf5ff,#82d6fa)}
+.clock[data-active=true][data-low=true]::before{background:#ffd88d}
+.vs{width:80px;height:99px;object-fit:contain;justify-self:center}
+.hero{z-index:1}
+.still{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom}
+.nameplate{z-index:3;display:flex;align-items:center;gap:12px;padding:1px 42px 0;color:#f5fbff;background:url(/neon-overlay/nameplate.svg) center/100% 100% no-repeat;font-size:36px;font-weight:850;font-style:italic;text-shadow:0 2px 8px #030a15}
+.nameplate img{width:30px;height:34px;object-fit:contain}.nameplate img:last-child{width:52px;margin-left:6px}
+
+.chat{overflow:hidden}
+.caption{display:grid;place-items:center;text-align:center;padding:0 55px;overflow:hidden}
+.caption p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.sampleCaption{font-size:28px;font-style:italic;font-weight:700}
+.footer{display:flex;align-items:center;gap:22px;padding:0 47px;white-space:nowrap;font-size:27px;font-weight:700}
+.command{display:flex;align-items:center;gap:14px;flex:0 0 45%;min-width:0;padding-right:17px;border-right:2px solid #84dcfc}
+.command img,.queueLabel img{width:43px;height:38px;object-fit:contain;flex:none}
+.command strong{color:#041727;background:#38dafa;border-radius:999px;padding:4px 15px;font-size:30px;font-style:italic}
+.commandLabel,.queueLabel{white-space:nowrap;flex:none}
+.commandDetail{min-width:0;text-overflow:ellipsis;overflow:hidden;font-size:23px}
+.queueLabel{display:flex;align-items:center;gap:9px;color:#c1edff}
+.queueWindow{flex:1 1 0;min-width:0}
+.lane{overflow:hidden}
+.lane[data-overflow=true]{mask-image:linear-gradient(to right,#000 0%,#000 92%,transparent 100%)}
+.nameLane{height:49px;display:flex;align-items:center;font-weight:850;line-height:1.1}
+.local .nameLane{justify-content:flex-end}
+.local .nameLane[data-overflow=true]{justify-content:flex-start}
+.track{display:flex;flex:none;align-items:center;gap:32px;width:max-content}
+.track>span{display:flex;align-items:center;gap:20px;width:max-content;white-space:nowrap}
+.track>span[hidden]{display:none}
+.lane[data-static-ellipsis=true] .track,.lane[data-static-ellipsis=true] .track>span{display:block;width:100%;overflow:hidden;text-overflow:ellipsis}
+.queueEntry{display:flex;align-items:center;gap:8px}
+.queueEntry small{display:grid;place-items:center;min-width:33px;height:33px;padding:0 5px;border-radius:99px;background:#174b81;font:700 19px/1 system-ui}
