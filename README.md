@@ -442,7 +442,9 @@ audio; use `&demo=1` to check the framing without Twitch, voice or sockets.
 
 The pilot looks down toward the board on Trixie's turn, looks back for chat replies,
 and shows the authored open-hand pose on a voiced postgame review cue. It uses the
-existing voice timing and distinguishes mouth openings using one authored open
-shape, so it is not the same as the original four drawn mouth layers. The eased
+existing voice timing with six vector mouth drawings registered to her
+front-facing black-coat sprite. F/V and written “ee” have explicit mouth poses;
+other sounds use the existing letter-based estimates. The board-facing art isn’t
+used for voiced lines. The eased
 shift is 2D: no full profiles, back views, or articulated fingers are included.
 Existing layered animation is the fallback if the pilot sprites cannot load.

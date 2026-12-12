@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { motionPose, type Pose } from "@/shared/trixie-motion";
+import { motionMouthFor, motionPose, type Pose } from "@/shared/trixie-motion";
 import type { Emotion, Speech } from "@/shared/types";
-import { Avatar, useBlink, useMouth } from "./Avatar";
+import { Avatar, useBlink, useTimedMouth } from "./Avatar";
 import css from "./MotionAvatar.module.css";
+import { MotionMouth } from "./MotionMouth";
 
 const ATLAS = "/trixie-motion/sprites.png";
 const slots: Record<Pose, number> = { rest: 0, board: 1, tactic: 3, explain: 5 };
@@ -30,7 +31,7 @@ export function MotionAvatar(props: Props) {
 /** Co-registered black-coat poses. CSS eases the seated shift between poses. */
 function SpriteActor({ emotion, speech, onMove, reviewKey, clock }: Props) {
   const audible = speech?.output === "text" ? null : speech;
-  const mouth = useMouth(audible, clock);
+  const mouth = useTimedMouth(audible, clock, motionMouthFor);
   const blinking = useBlink(true);
   const gesturingId = reviewKey && audible?.boardKey === reviewKey && !audible.replyTo ? audible.id : null;
   const [gesture, setGesture] = useState<{ id: string; elapsed: number } | null>(null);
@@ -54,9 +55,7 @@ function SpriteActor({ emotion, speech, onMove, reviewKey, clock }: Props) {
   return <div className={css.camera} role="img" aria-label="Trixie" data-motion-pose={pose} data-mouth={mouth}>
     <div className={css.actor}>
       <div className={css.tile} style={tile(cell)} />
-      {mouth !== "closed" && (
-        <div className={css.tile + " " + css.mouth} style={tile(4)} data-shape={mouth} />
-      )}
+      {audible && (pose === "rest" || pose === "explain") && <MotionMouth className={css.mouth} shape={mouth} />}
     </div>
   </div>;
 }

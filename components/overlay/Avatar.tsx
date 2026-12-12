@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Emotion, Speech } from "@/shared/types";
-import { mouthAt, mouthTimeline, type MouthShape } from "@/shared/lipsync";
+import { mouthAt, mouthFor, timedMouthTimeline, type MouthShape } from "@/shared/lipsync";
 import { lineTiming, lipSyncAlignment } from "@/shared/voice";
 import { Caption } from "./Caption";
 
@@ -105,13 +105,20 @@ function useManifest(): Manifest | null | undefined {
 }
 
 /** The mouth shape for this moment of the current line, following its timing. */
-export function useMouth(speech: Speech | null, clock?: () => number | null): MouthShape {
-  const [shape, setShape] = useState<MouthShape>("closed");
+const legacyMouthFor = (chars: string[], index: number) => mouthFor(chars[index]);
+function useMouth(speech: Speech | null, clock?: () => number | null): MouthShape {
+  return useTimedMouth(speech, clock, legacyMouthFor);
+}
+
+export function useTimedMouth<S extends string>(
+  speech: Speech | null, clock: (() => number | null) | undefined, shapeAt: (chars: string[], index: number) => S,
+): S | "closed" {
+  const [shape, setShape] = useState<S | "closed">("closed");
   const frames = useMemo(() => {
     if (!speech) return [];
     // Spoken letters plus laughs, gasps and sighs; silent direction tags are left out.
-    return mouthTimeline(lipSyncAlignment(lineTiming(speech)));
-  }, [speech?.id, speech?.alignment, speech?.script, speech?.text, speech?.durationMs]); // eslint-disable-line react-hooks/exhaustive-deps
+    return timedMouthTimeline(lipSyncAlignment(lineTiming(speech)), shapeAt);
+  }, [speech?.id, speech?.alignment, speech?.script, speech?.text, speech?.durationMs, shapeAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!frames.length) {

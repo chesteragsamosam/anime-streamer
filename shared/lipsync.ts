@@ -12,9 +12,9 @@ export interface SpeechAlignment {
   endsMs: number[];
 }
 
-export interface MouthFrame {
+export interface MouthFrame<S = MouthShape> {
   atMs: number;
-  shape: MouthShape;
+  shape: S;
 }
 
 /** Shortest a mouth shape stays on screen, so fast speech doesn't flicker. */
@@ -63,9 +63,14 @@ export function spreadAlignment(chars: string[], weights: number[], durationMs: 
 
 /** Mouth changes over the line: one frame per change, ending with the mouth closed. */
 export function mouthTimeline(a: SpeechAlignment): MouthFrame[] {
-  const frames: MouthFrame[] = [];
+  return timedMouthTimeline(a, (chars, i) => mouthFor(chars[i]));
+}
+
+/** Reuse the same alignment and anti-flicker behavior for a different set of drawn mouths. */
+export function timedMouthTimeline<S extends string>(a: SpeechAlignment, shapeAt: (chars: string[], index: number) => S): MouthFrame<S | "closed">[] {
+  const frames: MouthFrame<S | "closed">[] = [];
   for (let i = 0; i < a.chars.length; i++) {
-    const shape = mouthFor(a.chars[i]);
+    const shape = shapeAt(a.chars, i);
     const atMs = a.startsMs[i];
     const last = frames.at(-1);
     if (last && last.shape === shape) continue;
@@ -84,10 +89,10 @@ export function mouthTimeline(a: SpeechAlignment): MouthFrame[] {
 }
 
 /** The mouth shape at `tMs` into the line. */
-export function mouthAt(frames: MouthFrame[], tMs: number): MouthShape {
+export function mouthAt<S extends string>(frames: MouthFrame<S>[], tMs: number): S | "closed" {
   let lo = 0;
   let hi = frames.length - 1;
-  let found: MouthShape = "closed";
+  let found: S | "closed" = "closed";
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
     if (frames[mid].atMs <= tMs) {

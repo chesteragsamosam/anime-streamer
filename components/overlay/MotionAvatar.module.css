@@ -26,12 +26,7 @@
   background-size: 300% 200%;
   background-repeat: no-repeat;
 }
-.mouth {
-  mask-image: radial-gradient(ellipse 5.6% 4.8% at 53.6% 50.1%, #000 69%, transparent);
-  transform-origin: 53.6% 50.1%;
-}
-.mouth[data-shape="small"] { transform: scale(.92,.72); }
-.mouth[data-shape="round"] { transform: scale(.76,.95); }
+.mouth { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .camera > .actor { transition: none; transform: translateX(-50%); }
 }
