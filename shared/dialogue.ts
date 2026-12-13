@@ -1114,6 +1114,7 @@ export const DIALOGUE_GROUPS: DialogueGroup[] = [
     [6, "excited", "That win gave me so much energy. Bring on the next one!"],
     [7, "confident", "Okay, I'm warmed up now. Next opponent, you've been warned."],
     [8, "warm", "Thank you for cheering during that game, chat. It really helps."],
+    [9, "playful", "Beth Harmon had a chessboard on the ceiling. I'm still replaying that game in my head, and honestly, the ceiling would be useful."],
   ]),
   group({ id: "lobby_after_loss", title: "After a loss", section: "lobby", category: "idle", trigger: "lobby_after_loss", priority: 20, cooldownGroup: "lobby" }, [
     [1, "sad", "I'm still a little sad about that last game. Just a little."],
