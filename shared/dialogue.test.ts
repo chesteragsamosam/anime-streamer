@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DIALOGUE, DIALOGUE_GROUPS, dialogueFace, dialogueLine, dialogueScript, lineClip } from "./dialogue";
+import { DIALOGUE, DIALOGUE_GROUPS, dialogueFace, dialogueLine, dialogueScript, isTwitchFollowLine, lineClip } from "./dialogue";
 import { pawnieWords } from "./pawnie";
 import { faceFor, stripTags } from "./voice";
 
@@ -160,6 +160,26 @@ test("a saved intro with the retired nickname gives way to the current recording
   const current = { ...stale, script: dialogueScript(line) };
   assert.equal(lineClip(line, [stale], "v"), undefined);
   assert.equal(lineClip(line, [stale, current], "v"), current);
+
+  for (const [id, badText] of [
+    ["intro_006", "[warm] Hello and welcome! I'm Trixie, and you're Little Trixlings now."],
+    ["grow_sub_008", "[warm] Thank you for watching that game with me, Trixlings."],
+  ] as const) {
+    const target = dialogueLine(id)!;
+    const staleTrixling = { lineId: target.id, script: badText, voiceId: "v", modelId: "m" };
+    const fresh = { lineId: target.id, script: dialogueScript(target), voiceId: "v", modelId: "m" };
+    assert.equal(lineClip(target, [staleTrixling], "v"), undefined, id);
+    assert.equal(lineClip(target, [staleTrixling, fresh], "v"), fresh, id);
+  }
+});
+
+test("isTwitchFollowLine identifies Twitch follow promos and outros", () => {
+  for (const id of ["promo_001", "promo_007", "promo_030", "outro_003"]) {
+    assert.equal(isTwitchFollowLine(dialogueLine(id)!), true, id);
+  }
+  for (const id of ["promo_015", "promo_016", "promo_026", "promo_027", "grow_sub_001", "outro_001"]) {
+    assert.equal(isTwitchFollowLine(dialogueLine(id)!), false, id);
+  }
 });
 
 test("the pawnie script and subtitle agree and a stale recording cannot override them", () => {

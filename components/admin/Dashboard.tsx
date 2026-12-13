@@ -5,7 +5,7 @@ import { SERVICES, type ServiceName, type StreamState } from "@/shared/types";
 import { useStream, type StreamSocket } from "@/lib/useStream";
 import { FloatingPreview } from "./Preview";
 import { YouTubePanel } from "./youtube";
-import { AnnouncementPanel, GoalPanel, shownServices, LogPanel, MoodPanel, MoveCommentsPanel, MusicPanel, QueuePanel, SpeechOutputPanel, StatusPanel, TestPanel, WriterChip } from "./panels";
+import { AnnouncementPanel, GoalPanel, shownServices, LogPanel, MoodPanel, MoveCommentsPanel, MusicPanel, QueuePanel, RehearsalPanel, SpeechOutputPanel, StatusPanel, TestPanel, WriterChip } from "./panels";
 import { BotSettingsPanel, ChallengeSomeonePanel, LichessPanel } from "./lichess";
 import { TwitchPanel, ViewerQueuePanel } from "./twitch";
 import { CreditsBar, CreditsPanel, GeminiUsageBar, TaggedText, VoiceLibraryPanel } from "./voice";
@@ -154,6 +154,7 @@ export function Dashboard() {
           <Columns
             main={
               <>
+                <RehearsalPanel state={state} clips={clips} socket={socket} />
                 <div className="grid gap-6 lg:grid-cols-2">
                   <AnnouncementPanel state={state} socket={socket} />
                   <MusicPanel state={state} socket={socket} />

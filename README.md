@@ -8,13 +8,11 @@ See [PLAN.md](PLAN.md) for the architecture and milestones, [server/brain/person
 
 ## Status
 
-Milestone 1 (skeleton) is done: the overlay, the dashboard, live state over Socket.IO,
-the speech queue with approvals, and test buttons that send fake events.
-Milestone 2 (real chess) is done: Trixie plays on Lichess with Patricia, and the overlay
-shows the live board and clocks. Milestone 3 (Twitch) is done: live chat on the overlay,
-`!commands`, a viewer challenge queue, and follow/sub/raid alerts. Milestone 5 (Gemini)
-has started: she can answer chat (see [Gemini](#gemini-chat-replies)). The stream now goes
-out on **YouTube** (see [YouTube](#youtube)); Twitch is on hold.
+Milestones 1–7 baseline are in place:
+- **Overlay & control room:** 1920×1080 landscape (`/overlay`) and 1080×1920 vertical (`/overlay/vertical`) layouts, live Socket.IO state, layered PNGtuber lip-sync, background music ducking, chess SFX, and a 7-tab `/admin` dashboard with a one-click **Rehearsal check** on the Stream tab.
+- **Chess & explanations:** Trixie plays on Lichess with Patricia (`server/engine`), while an optional separate Stockfish explainer (`server/explain`) powers blunder reactions, `!eval`, animated after-game reviews (including sound piece sacrifices), and `data/reviews.pgn` export.
+- **Voice & AI brain:** ElevenLabs streaming TTS with a cached `data/voice-library` and spend guard (`server/spend-guard.ts`), plus a Gemini/OpenAI brain (`server/brain`) for chat replies, commentary, memory/diary, and opening/culture knowledge.
+- **Platform:** **YouTube** is active (see [YouTube](#youtube)); Twitch is built and kept on hold.
 
 ## Run it (Windows)
 

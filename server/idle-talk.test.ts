@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lineContext, type DialogueLine } from "../shared/dialogue";
+import { isTwitchFollowLine, lineContext, type DialogueLine } from "../shared/dialogue";
 import type { GameView, SessionGame } from "../shared/types";
 import { AFTER_GAME_MS, IdleTalk, ROTATION, gameMoments, readSituation, type StreamSituation } from "./idle-talk";
 
@@ -185,4 +185,43 @@ test("the silence clock: any talk restarts it, 0 lets her stay quiet", () => {
   now = 10 * 60_000;
   assert.equal(t.tick(), null);
   assert.equal(said.length, 2);
+});
+
+test("when Twitch is off, idle talk skips Twitch-only follow promos and after-game follow lines", () => {
+  let now = 0;
+  let situation: StreamSituation = { kind: "waiting" };
+  let last: SessionGame | undefined;
+  const said: DialogueLine[] = [];
+  const t = new IdleTalk({
+    maxSilenceSec: () => 1,
+    quiet: () => true,
+    situation: () => situation,
+    lastGame: () => last,
+    twitchActive: () => false,
+    say: (l) => said.push(l),
+    now: () => now,
+    random: () => 0.99,
+  });
+  t.tick();
+  for (let i = 0; i < 40; i++) {
+    now += 1_000;
+    t.tick();
+  }
+  situation = { kind: "break" };
+  for (let i = 0; i < 20; i++) {
+    now += 1_000;
+    t.tick();
+  }
+  situation = { kind: "waiting" };
+  last = { id: "g-win", opponent: "x", result: "win", how: "Checkmate", at: now };
+  now += 1_000;
+  t.tick();
+  last = { id: "g-loss", opponent: "x", result: "loss", how: "Resigned", at: now };
+  now += 1_000;
+  t.tick();
+
+  assert.ok(said.length > 0);
+  for (const l of said) {
+    assert.equal(isTwitchFollowLine(l), false, `${l.id}: ${l.text}`);
+  }
 });

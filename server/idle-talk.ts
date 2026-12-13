@@ -1,4 +1,4 @@
-import { DIALOGUE, lineContext, type DialogueLine, type LineContext } from "../shared/dialogue";
+import { DIALOGUE, isTwitchFollowLine, lineContext, type DialogueLine, type LineContext } from "../shared/dialogue";
 import type { TalkStyle } from "../shared/game-talk";
 import { winChance } from "../shared/material";
 import type { GameView, LobbyView, SessionGame } from "../shared/types";
@@ -122,6 +122,8 @@ export interface IdleTalkDeps {
   forceFeeling?: (view: GameView) => DialogueLine | null;
   /** False when the line won't be said after all. */
   say: (line: DialogueLine) => unknown;
+  /** True when Twitch is active so "follow" promos/outros are relevant; defaults to true. */
+  twitchActive?: () => boolean;
   now?: () => number;
   random?: () => number;
   lines?: DialogueLine[];
@@ -138,6 +140,10 @@ export class IdleTalk {
 
   private get lines() {
     return this.deps.lines ?? DIALOGUE;
+  }
+
+  private allowPlatform(line: DialogueLine): boolean {
+    return (this.deps.twitchActive?.() ?? true) || !isTwitchFollowLine(line);
   }
 
   /** Called every second. Returns what she starts saying, if anything. */
@@ -192,7 +198,7 @@ export class IdleTalk {
       case "short":
         return this.lines.filter((l) => library(l) && SHORT_CATEGORIES.has(l.category) && lobby(l));
       case "audience":
-        return this.lines.filter((l) => library(l) && l.category === "audience" && lobby(l));
+        return this.lines.filter((l) => library(l) && l.category === "audience" && lobby(l) && this.allowPlatform(l));
       case "story":
         return this.lines.filter((l) => library(l) && l.category === "long_form");
       case "waiting":
@@ -207,7 +213,7 @@ export class IdleTalk {
         const result = this.deps.lastGame?.()?.result;
         if (!result) return [];
         return this.lines.filter(
-          (l) => l.enabled && (l.trigger === `lobby_after_${result}` || (!l.trigger && lineContext(l) === `after_${result}`)),
+          (l) => l.enabled && (l.trigger === `lobby_after_${result}` || (!l.trigger && lineContext(l) === `after_${result}`)) && this.allowPlatform(l),
         );
       }
       default:

@@ -19,6 +19,7 @@ export function QuickPanel({ state, socket }: { state: StreamState; socket: Stre
   const [last, setLast] = useState<{ action: QuickAction; result: QuickResult } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waiting = state.brain.waiting ?? 0;
+  const twitchActive = state.services.twitch.state !== "off";
 
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
@@ -41,15 +42,17 @@ export function QuickPanel({ state, socket }: { state: StreamState; socket: Stre
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-8">
         {QUICK_ACTIONS.map((a) => {
           const reply = a.id === "reply";
+          const label = a.id === "follow" && !twitchActive ? "Remind to subscribe" : a.label;
+          const hint = a.id === "follow" && !twitchActive ? "Asks viewers to subscribe" : a.hint;
           return (
             <button
               key={a.id}
-              title={a.hint}
+              title={hint}
               disabled={busy === a.id}
               className={`btn !h-auto min-h-14 flex-col !gap-0 !rounded-2xl !px-3 py-2 text-center leading-tight ${reply ? "btn-primary" : "btn-quiet"}`}
               onClick={() => press(a.id)}
             >
-              <span>{busy === a.id ? "…" : a.label}</span>
+              <span>{busy === a.id ? "…" : label}</span>
               {reply && (
                 <span className={`mt-0.5 text-[11px] font-semibold ${waiting ? "text-white/90" : "text-white/70"}`}>
                   {waiting ? `${waiting} waiting` : "all answered"}
@@ -59,13 +62,14 @@ export function QuickPanel({ state, socket }: { state: StreamState; socket: Stre
           );
         })}
       </div>
-      {last && <QuickFeedback last={last} autoApprove={state.autoApprove} />}
+      {last && <QuickFeedback last={last} autoApprove={state.autoApprove} twitchActive={twitchActive} />}
     </section>
   );
 }
 
-function QuickFeedback({ last, autoApprove }: { last: { action: QuickAction; result: QuickResult }; autoApprove: boolean }) {
-  const label = QUICK_ACTIONS.find((a) => a.id === last.action)?.label ?? last.action;
+function QuickFeedback({ last, autoApprove, twitchActive }: { last: { action: QuickAction; result: QuickResult }; autoApprove: boolean; twitchActive: boolean }) {
+  const baseLabel = QUICK_ACTIONS.find((a) => a.id === last.action)?.label ?? last.action;
+  const label = last.action === "follow" && !twitchActive ? "Remind to subscribe" : baseLabel;
   const r = last.result;
   if (!r.ok) {
     return (

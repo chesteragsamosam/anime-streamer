@@ -74,6 +74,11 @@ const LINE_CONTEXT: Record<string, LineContext> = {
 
 export const lineContext = (l: Pick<DialogueLine, "id">): LineContext => LINE_CONTEXT[l.id] ?? "any";
 
+/** True for promo/outro lines that ask viewers to "follow" (Twitch wording, not YouTube). */
+export function isTwitchFollowLine(line: Pick<DialogueLine, "group" | "text">): boolean {
+  return (line.group === "promo" || line.group === "outro") && /\bfollow(s|ed|ing|er|ers)?\b/i.test(line.text);
+}
+
 export interface DialogueLine {
   /** Stable id, numbered as in the spec: "winning_001". */
   id: string;
@@ -1511,8 +1516,8 @@ export function lineClips<C extends ClipLike>(clips: C[], voiceId: string): Map<
   const byLine = new Map<string, C>();
   const byScript = new Map<string, C>();
   for (const c of usable) {
-    // These audience lines kept their IDs when the community nickname changed.
-    if (c.lineId && /^(intro|outro|grow_sub|grow_member|grow_ask)_/.test(c.lineId) && /\bdarlings?\b/i.test(c.script)) continue;
+    // Retired community nicknames ("darlings", "Little Trixlings"): never replay stale recordings.
+    if (c.lineId && /\b(darlings?|trixlings?)\b/i.test(c.script)) continue;
     // A saved recording can predate a nickname change even when the line ID matches.
     if (c.lineId && /\bpawnies?\b/i.test(dialogueLine(c.lineId)?.text ?? "") && pawnieWords(c.script) !== c.script) continue;
     if (c.lineId && !byLine.has(c.lineId)) byLine.set(c.lineId, c);

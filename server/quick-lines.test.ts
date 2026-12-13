@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DIALOGUE, lineContext } from "../shared/dialogue";
+import { DIALOGUE, isTwitchFollowLine, lineContext } from "../shared/dialogue";
 import { QUICK_ACTIONS, isQuickAction } from "../shared/quick";
 import { QuickLines, placeLine } from "./quick-lines";
 
@@ -47,4 +47,18 @@ test("placeLine: quick lines go next, in the order pressed, ahead of what was wa
   placeLine(list, { id: "c" }, (id) => first.has(id));
   placeLine(list, { id: "q2" }, (id) => first.has(id));
   assert.deepEqual(list.map((s) => s.id), ["q1", "q2", "a", "b", "c"]);
+});
+
+test("when Twitch is off, quick follow and goodbye buttons never pick Twitch follow lines", () => {
+  const q = new QuickLines({ twitchActive: () => false, random: () => 0 });
+  for (let i = 0; i < 20; i++) {
+    for (const inGame of [false, true]) {
+      const follow = q.pick("follow", inGame);
+      assert.ok(follow, `follow missing (inGame=${inGame})`);
+      assert.equal(isTwitchFollowLine(follow), false, `${follow.id}: ${follow.text}`);
+    }
+    const goodbye = q.pick("goodbye", false);
+    assert.ok(goodbye, "goodbye missing");
+    assert.equal(isTwitchFollowLine(goodbye), false, `${goodbye.id}: ${goodbye.text}`);
+  }
 });

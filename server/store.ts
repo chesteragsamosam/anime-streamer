@@ -58,6 +58,7 @@ function initialServices(): Record<ServiceName, ServiceStatus> {
 class Store extends EventEmitter {
   state: StreamState = {
     services: initialServices(),
+    overlays: 0,
     game: null,
     review: null,
     bot: {
@@ -147,6 +148,13 @@ class Store extends EventEmitter {
 
   setService(name: ServiceName, status: ServiceStatus) {
     this.state.services = { ...this.state.services, [name]: status };
+    this.changed();
+  }
+
+  setOverlays(count: number) {
+    const next = Math.max(0, Math.floor(count));
+    if (this.state.overlays === next) return;
+    this.state.overlays = next;
     this.changed();
   }
 

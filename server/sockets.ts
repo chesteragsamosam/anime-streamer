@@ -48,7 +48,7 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
     if (bot) void fn(bot);
     else log.warn("lichess", "Lichess isn't set up: add LICHESS_TOKEN to .env and restart");
   };
-  const quickLines = new QuickLines();
+  const quickLines = new QuickLines({ twitchActive: () => store.state.services.twitch.state !== "off" });
 
   /**
    * A library line, said as you asked. A saved clip (made here or imported) plays as it is, free.
@@ -90,6 +90,14 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
     socket.data.role = role;
     socket.data.preview = Boolean(auth.preview);
     socket.join(role);
+    const syncOverlays = () => {
+      const count = [...io.sockets.sockets.values()].filter((s) => s.data.role === "overlay" && !s.data.preview).length;
+      store.setOverlays(count);
+    };
+    if (role === "overlay") {
+      syncOverlays();
+      socket.on("disconnect", syncOverlays);
+    }
     socket.emit("state", store.state);
 
     // ── Overlay ──────────────────────────────────────────

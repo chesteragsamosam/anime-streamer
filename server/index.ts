@@ -457,6 +457,7 @@ const idleTalk = new IdleTalk({
   lastGame: () => store.state.session[0],
   forceMusing: (view) => bot?.forceMusing(view) ?? null,
   forceFeeling: (view) => bot?.forceFeeling(view) ?? null,
+  twitchActive: () => store.state.services.twitch.state !== "off",
   say: (line) => {
     if (!ownTalk.say(line, "idle")) return false;
     log.info("talk", `Breaking the silence (${streamSituation().kind}, ${line.trigger ?? line.category}): “${line.title ?? line.text}”`);

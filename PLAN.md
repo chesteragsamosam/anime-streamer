@@ -14,7 +14,7 @@ A web app that runs an anime VTuber ("Trixie") who plays chess live on Lichess a
 | Voice | ElevenLabs streaming TTS |
 | Avatar | PNGtuber: one image per emotion, mouth open/closed synced to audio volume |
 | Language | English |
-| Persona | Teenage vibe, mocks opponents' moves, self-centered (loves saying her own name), catchphrase "All Hail Trixie, the best bot in this planet!", calls her fans "my darlings". Trash talk gets heavier when winning; she turns into a cute little kid when losing. Full spec in `server/brain/persona.md` |
+| Persona | Teenage vibe, mocks opponents' moves, self-centered (loves saying her own name), catchphrase "All Hail Trixie, the best bot in this planet!", calls her fans "chess friends". Trash talk gets heavier when winning; she turns into a cute little kid when losing. Full spec in `server/brain/persona.md` |
 | Platform | **YouTube Live** (Twitch on hold). Read-only Google sign-in; her written replies show only on the overlay, never in YouTube chat (quota) |
 | Time controls | Blitz and rapid (`ACCEPT_SPEEDS`) |
 | Branding | CAISSA "Board Core": Outfit font, navy panels, Trust Blue `#1662F0`, Signal Cyan `#12B8E8` as the only signal accent |
@@ -103,11 +103,11 @@ anime-streamer/
 1. ✅ **Skeleton:** Next + custom server + Socket.IO, `/overlay` (1920×1080) and `/admin`, `.env` config, speech queue with approvals, layout test buttons, Lichess bot upgrade script.
 2. ✅ **Chess:** Patricia UCI wrapper, Lichess bot client, accept challenges, play a full game, board + clocks on the overlay.
 3. ✅ **Twitch:** chat feed on the overlay, `!commands`, EventSub alerts, viewer challenge queue. (On hold.)
-3b. **YouTube:** Google sign-in, live chat on the overlay, `!commands`, Super Chat / membership / gift alerts, quota meter.
-4. **Voice + avatar:** ElevenLabs speech queue, PNGtuber with lip-sync, subtitles.
-5. **Brain:** Gemini persona, director/rate-limiting, commentary from game events, chat replies.
-6. **Admin polish:** approvals, moderation, logs, cost meters, auto-seek.
-7. **Stream test:** OBS setup guide, a soak test across several games, failure recovery (reconnects).
+3b. ✅ **YouTube:** Google sign-in, live chat on the overlay, `!commands`, Super Chat / membership / gift alerts, quota meter.
+4. ✅ **Voice + avatar:** ElevenLabs speech queue, cached voice library, PNGtuber with audio-synced lip-sync and emotions.
+5. ✅ **Brain:** Gemini/OpenAI persona, rate-limited director, commentary, chat replies, memory/diary, and optional Stockfish move explanations + after-game review.
+6. ✅ **Admin polish:** approvals, moderation, logs, cost/spend meters, and one-click rehearsal check (auto-seek remains an optional follow-up).
+7. ✅ **Stream test (baseline):** OBS setup guide, Windows soak/reconnect rehearsal, and PGN review output verified (vertical Move of the Game pilots remain open).
 
 ## Risks and notes
 - Bot upgrade: run `pnpm lichess:upgrade` (shows the game count, asks for confirmation, permanent).

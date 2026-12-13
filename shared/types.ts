@@ -667,6 +667,8 @@ export interface LogEntry {
 
 export interface StreamState {
   services: Record<ServiceName, ServiceStatus>;
+  /** Number of live (non-preview) overlay connections (OBS or browser tabs). */
+  overlays?: number;
   game: GameView | null;
   /** Her after-game review walking through the game on the board; null otherwise (the board shows the game). */
   review: ReviewView | null;

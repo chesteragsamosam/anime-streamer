@@ -30,7 +30,8 @@ import {
 } from "@/shared/types";
 import type { StreamSocket } from "@/lib/useStream";
 import { MUSIC_TRACKS, TRACK_INFO, type MusicPick } from "@/shared/music";
-import { clipCost } from "@/shared/voice";
+import { clipCost, type VoiceClip } from "@/shared/voice";
+import { buildRehearsalReport, pickRehearsalClip, type CheckStatus, type RehearsalReport } from "@/shared/rehearsal";
 import { followerTotal } from "@/shared/info-bar";
 import { GAME_TALK_LIMITS, defaultGameTalk, talkStyle } from "@/shared/game-talk";
 import { TagBar, TaggedText } from "./voice";
@@ -884,6 +885,133 @@ export function GoalPanel({ state, socket }: { state: StreamState; socket: Strea
       <p className="mt-2 text-xs text-dim">
         {total === null ? "No count yet: connect YouTube or Twitch." : `Now ${total.toLocaleString("en-US")}: ${counts.join(" + ")}`}
       </p>
+    </section>
+  );
+}
+
+const CHECK_BADGE: Record<CheckStatus, { label: string; cls: string }> = {
+  pass: { label: "Pass", cls: "bg-[#E6F7FD] text-[#0A4FD1]" },
+  warn: { label: "Attention", cls: "bg-[#FFF4E5] text-[#9A4D00]" },
+  fail: { label: "Fail", cls: "bg-[#FDECEC] text-[#B3261E]" },
+  off: { label: "Off", cls: "bg-cloud text-dim" },
+};
+
+const VERDICT_BADGE: Record<RehearsalReport["verdict"], { label: string; cls: string }> = {
+  ready: { label: "Ready", cls: "bg-[#E6F7FD] text-[#0A4FD1]" },
+  attention: { label: "Needs attention", cls: "bg-[#FFF4E5] text-[#9A4D00]" },
+  blocked: { label: "Blocked", cls: "bg-[#FDECEC] text-[#B3261E]" },
+};
+
+/** One-click pre-stream rehearsal summary: checks core and optional services with zero paid calls. */
+export function RehearsalPanel({
+  state,
+  clips,
+  socket,
+}: {
+  state: StreamState;
+  clips: VoiceClip[];
+  socket: StreamSocket;
+}) {
+  const [report, setReport] = useState<RehearsalReport | null>(null);
+  const [testedText, setTestedText] = useState<string | null>(null);
+
+  const previewClip = report?.cachedClip ?? pickRehearsalClip(clips, state.voice.voiceId);
+  const core = report?.items.filter((i) => i.required) ?? [];
+  const optional = report?.items.filter((i) => !i.required) ?? [];
+
+  const runCheck = () => {
+    setReport(buildRehearsalReport(state, clips));
+    setTestedText(null);
+  };
+
+  const playCached = () => {
+    if (!previewClip) return;
+    socket.emit("admin:voicePlay", previewClip.id);
+    setTestedText(previewClip.text);
+  };
+
+  return (
+    <section className="card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="col-head">
+            Rehearsal check
+            <Hint>
+              Preflight summary of the engine, Lichess, YouTube, overlay, cached audio, and spend guard. Runs locally
+              with zero paid API calls and does not go live.
+            </Hint>
+          </h2>
+          <p className="mt-1 text-sm text-mute">
+            Checks engine, YouTube, overlay, cached audio, and spend guard without going live or making paid calls.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn btn-primary btn-sm" onClick={runCheck}>
+            {report ? "Re-run rehearsal check" : "Run rehearsal check"}
+          </button>
+          <button className="btn btn-quiet btn-sm" onClick={playCached} disabled={!previewClip}>
+            Test cached voice (free)
+          </button>
+        </div>
+      </div>
+
+      {testedText && (
+        <p className="mt-3 rounded-xl bg-cloud px-3 py-2 text-xs text-ink" role="status">
+          Queued cached clip (0 ElevenLabs credits used): &ldquo;{testedText}&rdquo;
+        </p>
+      )}
+
+      {report && (
+        <div className="mt-4 space-y-4">
+          <div className="flex flex-wrap items-center gap-2.5 border-b border-line pb-3">
+            <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider ${VERDICT_BADGE[report.verdict].cls}`}>
+              {VERDICT_BADGE[report.verdict].label}
+            </span>
+            <span className="text-sm font-semibold text-ink">{report.summary}</span>
+            <span className="ml-auto text-xs text-dim">
+              Checked {new Date(report.checkedAt).toLocaleTimeString()}
+            </span>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div>
+              <div className="eyebrow mb-2">Core checks</div>
+              <ul className="space-y-2">
+                {core.map((item) => (
+                  <li key={item.id} className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2">
+                    <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase ${CHECK_BADGE[item.status].cls}`}>
+                      {CHECK_BADGE[item.status].label}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold leading-tight text-ink">{item.label}</div>
+                      <div className="text-xs text-mute">{item.summary}</div>
+                      {item.detail && <div className="truncate text-[11px] text-dim">{item.detail}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div>
+              <div className="eyebrow mb-2">Optional services</div>
+              <ul className="space-y-2">
+                {optional.map((item) => (
+                  <li key={item.id} className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2">
+                    <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase ${CHECK_BADGE[item.status].cls}`}>
+                      {CHECK_BADGE[item.status].label}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold leading-tight text-ink">{item.label}</div>
+                      <div className="text-xs text-mute">{item.summary}</div>
+                      {item.detail && <div className="truncate text-[11px] text-dim">{item.detail}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { DIALOGUE, lineContext, type DialogueLine } from "../shared/dialogue";
+import { DIALOGUE, isTwitchFollowLine, lineContext, type DialogueLine } from "../shared/dialogue";
 import { QUICK_ACTIONS, type QuickAction } from "../shared/quick";
 
 /**
@@ -20,12 +20,15 @@ export function placeLine<T extends { id: string }>(list: T[], item: T, isFirst:
 export class QuickLines {
   private readonly recent = new Map<QuickAction, string[]>();
 
-  constructor(private readonly deps: { lines?: readonly DialogueLine[]; random?: () => number } = {}) {}
+  constructor(private readonly deps: { lines?: readonly DialogueLine[]; random?: () => number; twitchActive?: () => boolean } = {}) {}
 
   pick(action: QuickAction, inGame: boolean): DialogueLine | null {
     const groups = QUICK_ACTIONS.find((a) => a.id === action)?.groups ?? [];
     const fits = ["any", inGame ? "game" : "lobby"];
-    const pool = (this.deps.lines ?? DIALOGUE).filter((l) => l.enabled && groups.includes(l.group) && fits.includes(lineContext(l)));
+    const allowTwitch = this.deps.twitchActive?.() ?? true;
+    const pool = (this.deps.lines ?? DIALOGUE).filter(
+      (l) => l.enabled && groups.includes(l.group) && fits.includes(lineContext(l)) && (allowTwitch || !isTwitchFollowLine(l)),
+    );
     if (!pool.length) return null;
     const recent = this.recent.get(action) ?? [];
     const fresh = pool.filter((l) => !recent.includes(l.id));
