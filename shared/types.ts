@@ -347,6 +347,9 @@ export interface HeadToHeadScore {
   losses: number;
 }
 
+/** A verified, stream-safe detail from their latest completed game. */
+export type RematchMoment = "won_on_time" | "lost_on_time" | "won_by_mate" | "lost_by_mate" | "stalemate" | "draw";
+
 /** What Lichess knows about the opponent, looked up when the game starts. */
 export interface OpponentInfo {
   /** Lichess flag code, e.g. "PH" or "GB-ENG". */
@@ -362,6 +365,7 @@ export interface OpponentInfo {
    * not known (the Lichess AI, or the lookup failed); all zero: their first game against her.
    */
   vsTrixie?: HeadToHeadScore;
+  lastVsTrixie?: RematchMoment;
   /** The bio on their Lichess profile, as they wrote it (trimmed). Missing: none. */
   bio?: string;
 }

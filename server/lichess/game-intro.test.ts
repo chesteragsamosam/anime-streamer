@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DIALOGUE, fillLine, isTemplateLine, lineClip } from "../../shared/dialogue";
 import type { GameView } from "../../shared/types";
-import { GameIntro, OPENING_UNTIL_PLY, SCOUT_WAIT_MS, spokenOpening } from "./game-intro";
+import { GameIntro, OPENING_UNTIL_PLY, REMATCH_MEMORY_GAP_MS, SCOUT_WAIT_MS, spokenOpening } from "./game-intro";
 
 function game(over: Partial<GameView> = {}): GameView {
   return {
@@ -117,4 +117,28 @@ test("her favorite openings are left to their own lines", () => {
   t.intro.tick(game({ black: ai }));
   assert.equal(t.intro.tick(game({ black: ai, opening, moves: plies(6) })), null);
   assert.equal(t.said.length, 1);
+});
+
+test("verified rematch banter replaces one greeting and falls back during the cooldown", () => {
+  let now = 0;
+  const delivered: Array<[string, boolean | undefined]> = [];
+  const intro = new GameIntro({
+    quiet: () => true,
+    say: (line, verified) => (delivered.push([line.text, verified]), true),
+    now: () => now,
+    random: () => 0,
+  });
+  const opponentInfo = { vsTrixie: { wins: 0, losses: 1, draws: 0 }, lastVsTrixie: "lost_on_time" as const };
+  const a = game({ opponentInfo });
+  assert.ok(intro.tick(a));
+  assert.equal(intro.tick(a), null);
+  assert.match(delivered[0][0], /^Pawn Storm! You flagged me last time/);
+  assert.equal(delivered[0][1], true, "send as written even in brain mode");
+
+  assert.ok(intro.tick(game({ id: "g2", opponentInfo })));
+  assert.doesNotMatch(delivered[1][0], /flagged me/);
+  assert.equal(delivered[1][1], false);
+  now = REMATCH_MEMORY_GAP_MS;
+  assert.ok(intro.tick(game({ id: "g3", opponentInfo })));
+  assert.equal(delivered[2][1], true);
 });

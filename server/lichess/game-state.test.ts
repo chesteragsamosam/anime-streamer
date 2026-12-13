@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { botColor, buildGameView, recordVs, replayMoves, resultFor } from "./game-state";
+import { botColor, buildGameView, lastRematchMoment, recordVs, replayMoves, resultFor } from "./game-state";
 import type { GameFull, GameState } from "./types";
 
 test("replayMoves builds SAN, FEN and turn", () => {
@@ -100,4 +100,17 @@ test("recordVs: her side of each game, skipping aborted games and the one on now
     g("6", "mate", "opp", "black"), // the game on now
   ];
   assert.deepEqual(recordVs(games, "Trixie_Tal", "6"), { wins: 1, draws: 1, losses: 2 });
+});
+
+test("rematch detail uses the most recent finished game with both exact account IDs", () => {
+  const players = { white: { user: { id: "pawn_storm" } }, black: { user: { id: "trixie" } } };
+  const older = { id: "older", players, status: "mate", winner: "black" as const };
+  const last = { id: "last", players, status: "outoftime", winner: "white" as const };
+  const current = { ...older, id: "current" };
+  const aborted = { ...older, id: "aborted", status: "aborted", winner: undefined };
+  const other = { ...older, id: "other", players: { ...players, white: { user: { id: "pawn_storm2" } } } };
+  assert.equal(lastRematchMoment([current, aborted, other, last, older], "Trixie", "Pawn_Storm", "current"), "lost_on_time");
+  assert.equal(lastRematchMoment([current, aborted, other], "Trixie", "Pawn_Storm", "current"), undefined);
+  assert.equal(lastRematchMoment([{ ...last, status: "resign" }, older], "Trixie", "Pawn_Storm", "current"), undefined);
+  assert.equal(lastRematchMoment([{ ...last, winner: undefined, status: "stalemate" }], "Trixie", "Pawn_Storm", "current"), "stalemate");
 });

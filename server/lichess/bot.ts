@@ -18,7 +18,7 @@ import type { PatriciaEngine, SearchResult } from "../engine/patricia";
 import { toWhitePov, type UciScore } from "../engine/uci";
 import { LichessHttpError, type Account, type LichessApi, type PerfStat } from "./api";
 import { admitGame, decideChallenge, describeChallenge, formatClock, isValidChallengeLimit } from "./challenge-policy";
-import { botColor, buildGameView, recordVs, replayMoves, resultFor, type ReplayedGame } from "./game-state";
+import { botColor, buildGameView, lastRematchMoment, recordVs, replayMoves, resultFor, type ReplayedGame } from "./game-state";
 import { openingFor } from "./openings";
 import { repertoireMove, signatureOf } from "./repertoire";
 import { judgeOpponentMove, judgeOwnMove, pickReaction, type Judgement } from "./move-judge";
@@ -223,9 +223,9 @@ export class LichessBot {
       const { speaking, queue } = store.state;
       return queue.length === 0 && !ownTalk.writing() && (!speaking || speaking.filler === "idle" || speaking.filler === "feeling");
     },
-    say: (line) => {
+    say: (line, verifiedRematch) => {
       const filler = this.speakingFiller();
-      const said = ownTalk.say(line, "game");
+      const said = ownTalk.say(line, "game", verifiedRematch ? { asWritten: true } : undefined);
       if (said && filler) speechQueue.stop();
       if (said) log.info("lichess", `Game start (${line.trigger}): “${line.text}”`);
       return said;
@@ -780,7 +780,9 @@ export class LichessBot {
     }
     try {
       // Earlier games only: the overlay adds this one from the stream's results once it's over.
-      info.vsTrixie = recordVs(await this.api.gamesVs(this.account.id, opp.id), this.account.id, g.id);
+      const games = await this.api.gamesVs(this.account.id, opp.id);
+      info.vsTrixie = recordVs(games, this.account.id, g.id);
+      info.lastVsTrixie = lastRematchMoment(games, this.account.id, opp.id, g.id);
     } catch (err) {
       log.warn("lichess", `Couldn't get the history with ${opp.name ?? opp.id}: ${errText(err)}`);
     }

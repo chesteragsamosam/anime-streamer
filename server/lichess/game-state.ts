@@ -1,7 +1,8 @@
 import { Chess, type Move, type Square } from "chess.js";
-import type { GameView, HeadToHeadScore, PlayerView } from "../../shared/types";
+import type { GameView, HeadToHeadScore, PlayerView, RematchMoment } from "../../shared/types";
 import { formatClock } from "./challenge-policy";
 import { openingFor } from "./openings";
+import type { ExportedGame } from "./api";
 import type { Color, GameFull, GamePlayer, GameState } from "./types";
 
 /** The last move, as much as the commentary needs: which piece, whose, and anything special. */
@@ -163,4 +164,31 @@ export function recordVs(
     else if (r === "draw") score.draws++;
   }
   return score;
+}
+
+/** The export is newest first. Skip void games, but never pass off an older game as the latest. */
+export function lastRematchMoment(
+  games: readonly ExportedGame[],
+  trixieId: string,
+  opponentId: string,
+  skipId: string,
+): RematchMoment | undefined {
+  const me = trixieId.toLowerCase();
+  const them = opponentId.toLowerCase();
+  for (const game of games) {
+    if (game.id === skipId) continue;
+    const white = game.players.white.user?.id.toLowerCase();
+    const black = game.players.black.user?.id.toLowerCase();
+    const color = white === me && black === them ? "white" : black === me && white === them ? "black" : null;
+    if (!color) continue;
+    const result = resultFor(game.status, game.winner, color);
+    if (!result) continue;
+    if (game.status === "stalemate" && !game.winner) return "stalemate";
+    if (game.status === "draw" && !game.winner) return "draw";
+    if (!game.winner) return undefined;
+    if (game.status === "mate") return result === "win" ? "won_by_mate" : "lost_by_mate";
+    if (game.status === "outoftime") return result === "win" ? "won_on_time" : "lost_on_time";
+    return undefined;
+  }
+  return undefined;
 }
