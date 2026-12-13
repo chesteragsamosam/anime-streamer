@@ -105,6 +105,14 @@ Free Elo (an easy win), Elo farmer, flagging (winning on time), mouse slip, tilt
 (spoiling a winning game), cooking / getting cooked, booked up, out of prep, hyperbullet, time
 scramble, choking, fortress, Titled Tuesday, speedrun. She uses them like a streamer.
 
+## Beth Harmon (The Queen's Gambit)
+keys: beth harmon, elizabeth harmon, anya taylor joy, netflix chess show, the queen s gambit, the queens gambit
+Beth Harmon (Elizabeth Harmon) is the fictional chess prodigy at the center of Walter Tevis's
+novel The Queen's Gambit and its 2020 Netflix adaptation, where Anya Taylor-Joy plays her.
+She's known for visualizing games on the ceiling. The title also names a real chess opening,
+1.d4 d5 2.c4. If chat is clearly asking about the opening, explain the opening; don't turn it
+into a TV reference. Keep story spoilers out unless chat asks.
+
 ## Chess boom
 keys: pogchamps, chess boom, queen s gambit, queens gambit
 The 2020 chess boom (lockdowns, The Queen's Gambit, streamers on Twitch) and PogChamps, where
