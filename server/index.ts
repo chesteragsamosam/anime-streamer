@@ -457,7 +457,7 @@ const idleTalk = new IdleTalk({
   lastGame: () => store.state.session[0],
   forceMusing: (view) => bot?.forceMusing(view) ?? null,
   forceFeeling: (view) => bot?.forceFeeling(view) ?? null,
-  twitchActive: () => store.state.services.twitch.state !== "off",
+  twitchActive: () => store.state.services.twitch.state === "ok",
   say: (line) => {
     if (!ownTalk.say(line, "idle")) return false;
     log.info("talk", `Breaking the silence (${streamSituation().kind}, ${line.trigger ?? line.category}): “${line.title ?? line.text}”`);
@@ -582,7 +582,7 @@ function twitchRoute(req: IncomingMessage, res: ServerResponse): boolean {
       twitchAuth.adopt(tokens);
       log.info("twitch", `Signed in to Twitch as ${info.login}`);
       void twitch.restart();
-      page(res, 200, `Twitch connected as ${info.login}`, "You can close this tab.", `${dashboardBase}/admin`);
+      page(res, 200, `Signed in as ${info.login}`, "Check the Twitch panel for chat and alert status.", `${dashboardBase}/admin#stream`);
     } catch (err) {
       log.error("twitch", err instanceof Error ? err.message : String(err));
       page(res, 500, "Twitch sign-in failed", err instanceof Error ? err.message : String(err));

@@ -250,8 +250,8 @@ export class YouTubeService {
 
     for (const item of fresh) {
       const effect = readItem(item);
-      if (effect.removeId) store.removeChat(effect.removeId);
-      if (effect.removeUser) store.removeChatByUser(effect.removeUser);
+      if (effect.removeId) store.removeChat(effect.removeId, "youtube");
+      if (effect.removeUser) store.removeChatByUser(effect.removeUser, "youtube");
       if (effect.chat) {
         store.addChat(effect.chat);
         if (item.authorDetails?.channelId !== this.channel?.id) this.onChat(effect.chat, item);

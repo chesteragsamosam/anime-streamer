@@ -5,6 +5,7 @@ import type {
   BotView,
   BrainView,
   ChatMessage,
+  ChatPlatform,
   Emotion,
   FollowerCounts,
   GameRecord,
@@ -217,22 +218,22 @@ class Store extends EventEmitter {
     this.emit("chat", message);
   }
 
-  removeChatByUser(user: string) {
-    this.state.chat = this.state.chat.filter((m) => m.user !== user);
+  removeChatByUser(user: string, platform: ChatPlatform) {
+    this.state.chat = this.state.chat.filter((m) => m.user !== user || (m.platform ?? "twitch") !== platform);
     this.changed();
-    this.emit("chatRemoved", { user });
+    this.emit("chatRemoved", { user, platform });
   }
 
-  removeChat(id: string) {
-    this.state.chat = this.state.chat.filter((m) => m.id !== id);
+  removeChat(id: string, platform?: ChatPlatform) {
+    this.state.chat = this.state.chat.filter((m) => m.id !== id || (platform && (m.platform ?? "twitch") !== platform));
     this.changed();
-    this.emit("chatRemoved", { id });
+    this.emit("chatRemoved", { id, platform });
   }
 
-  clearChat() {
-    this.state.chat = [];
+  clearChat(platform: ChatPlatform) {
+    this.state.chat = this.state.chat.filter((m) => (m.platform ?? "twitch") !== platform);
     this.changed();
-    this.emit("chatRemoved", { all: true });
+    this.emit("chatRemoved", { all: true, platform });
   }
 
   /** A follow, sub, gift, raid or Super Chat: for her memory (server/memory.ts) and the overlay's info bar. */

@@ -10,13 +10,11 @@ const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
  * Everything Trixie does on Twitch, signed in as her own account:
- * read and send chat, follows (as the channel's owner/moderator), subs.
+ * read chat, follows (as the channel's owner/moderator), subs.
  * Raids need no scope.
  */
 export const TWITCH_SCOPES = [
   "user:read:chat",
-  "user:write:chat",
-  "user:bot",
   "moderator:read:followers",
   "channel:read:subscriptions",
 ] as const;
@@ -169,6 +167,7 @@ export class TwitchAuth {
 
   signOut() {
     this.tokens = null;
+    this.states.clear();
     deleteTokens(this.path);
   }
 
@@ -202,12 +201,14 @@ export class TwitchAuth {
 
   private async doRefresh() {
     if (!this.tokens) throw new TwitchAuthError("Not signed in to Twitch", true);
+    const previous = this.tokens;
     const { res, body } = await postForm("/token", {
       client_id: this.clientId,
       client_secret: this.clientSecret,
       grant_type: "refresh_token",
       refresh_token: this.tokens.refreshToken,
     });
+    if (this.tokens !== previous) throw new TwitchAuthError("Twitch login changed during refresh");
     if (res.status === 400 || res.status === 401) {
       throw new TwitchAuthError("Twitch login expired or was revoked. Sign in again from the dashboard.", true);
     }

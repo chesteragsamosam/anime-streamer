@@ -12,7 +12,7 @@ Milestones 1–7 baseline are in place:
 - **Overlay & control room:** 1920×1080 landscape (`/overlay`) and 1080×1920 vertical (`/overlay/vertical`) layouts, live Socket.IO state, layered PNGtuber lip-sync, background music ducking, chess SFX, and a 7-tab `/admin` dashboard with a one-click **Rehearsal check** on the Stream tab.
 - **Chess & explanations:** Trixie plays on Lichess with Patricia (`server/engine`), while an optional separate Stockfish explainer (`server/explain`) powers blunder reactions, `!eval`, animated after-game reviews (including sound piece sacrifices), and `data/reviews.pgn` export.
 - **Voice & AI brain:** ElevenLabs streaming TTS with a cached `data/voice-library` and spend guard (`server/spend-guard.ts`), plus a Gemini/OpenAI brain (`server/brain`) for chat replies, commentary, memory/diary, and opening/culture knowledge.
-- **Platform:** **YouTube** is active (see [YouTube](#youtube)); Twitch is built and kept on hold.
+- **Live chat** works with [Twitch](#twitch), [YouTube](#youtube), or both. OBS handles the video broadcast.
 
 ## Run it (Windows)
 
@@ -246,17 +246,24 @@ Change "reviews what she says" if you turn on auto-approve for her lines. YouTub
 synthetic content" label is for realistic footage of real people, places or events; an anime
 avatar doesn't need it, but ticking it does no harm.
 
-## Twitch (on hold)
+## Twitch
 
-Twitch is kept for later; its panel and status light only appear once it's set up.
+Open **Stream → Twitch** in the dashboard. Setup is visible even without credentials.
+Copy the OAuth redirect URL shown there. It must match your app registration exactly.
 
 1. Create an app at https://dev.twitch.tv/console/apps: category **Chat Bot**, client
-   type **Confidential**, OAuth Redirect URL `http://localhost:3000/twitch/callback`.
+   type **Confidential**. The default redirect is `http://localhost:3000/twitch/callback`.
 2. Put its Client ID and a new Client Secret in `.env` as `TWITCH_CLIENT_ID` and
    `TWITCH_CLIENT_SECRET`, and restart `pnpm dev`.
-3. In the dashboard's **Twitch** panel press **Connect Twitch** and sign in as
-   `trixie_tal` (any other account is refused). The login is saved to
+3. Press **Connect Twitch** and sign in as your configured `TWITCH_CHANNEL`
+   (default `trixie_tal`). The login is saved to
    `data/twitch-token.json` and refreshed by itself; **Sign out** forgets it.
+4. Check **Live → Twitch chat** for incoming messages. Trixie reads chat via EventSub.
+   Her written command replies and queue notices stay on the overlay.
+5. Under **Stream → Rehearsal check**, choose Twitch, YouTube, or both. Run the check again
+   after connecting. Twitch needs a confirmed chat subscription. A missing alert or
+   moderation subscription produces a warning. The check uses local status and sends
+   no chat messages. Selecting a channel only changes the check.
 
 What it does:
 - **Chat** shows on the overlay with emotes and Host/Mod/VIP/Sub labels. Messages that
@@ -277,8 +284,8 @@ What it does:
 **Viewer queue** (dashboard): viewers join with `!challenge <lichess name>`; the name is
 checked on Lichess first, and one entry per viewer. **Challenge next** (or the
 **automatic** switch, which waits until Trixie is free and 15 s after each game) sends the
-first viewer the challenge set in the panel (time, increment, rated) and mentions them in
-chat with the link. They get the "To accept" time (default 1 minute); if they don't take
+first viewer the challenge set in the panel (time, increment, rated) and shows the link in
+overlay chat. They get the "To accept" time (default 1 minute); if they don't take
 it, the next viewer is up. The overlay's "Challenge Trixie!" card shows who's next.
 Queue settings last for the session.
 

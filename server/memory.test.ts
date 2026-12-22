@@ -254,6 +254,18 @@ test("your edits: notes, forgetting someone, her story and the diary", async () 
   done();
 });
 
+test("Twitch moderation leaves YouTube chat in memory, even with identical usernames", () => {
+  const { m, done } = setup();
+  m.chat({ ...chat("owl", "youtube"), platform: "youtube" });
+  m.chat({ ...chat("owl", "twitch"), platform: "twitch" });
+  m.removeChat({ user: "owl", platform: "twitch" });
+  assert.deepEqual(m.recall().chat.map((c) => c.text), ["youtube"]);
+  m.chat(chat("pawn", "hello"));
+  m.removeChat({ all: true, platform: "twitch" });
+  assert.deepEqual(m.recall().chat.map((c) => c.text), ["youtube"]);
+  done();
+});
+
 test("a moderator's removal takes the words out of her memory", () => {
   const { m, done } = setup();
   const bad = chat("troll", "bad words");

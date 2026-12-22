@@ -16,7 +16,7 @@ const chat = (patch: Partial<ChatMessageEvent> = {}): ChatMessageEvent => ({
 
 test("plain chat message keeps the text and badges, no parts", () => {
   const m = toChatMessage(chat({ message: { text: "hello", fragments: [{ type: "text", text: "hello" }] } }), 42);
-  assert.deepEqual(m, { id: "m1", user: "knightowl", displayName: "KnightOwl", color: "#12B8E8", text: "hello", badges: ["subscriber"], parts: undefined, ts: 42 });
+  assert.deepEqual(m, { id: "m1", platform: "twitch", user: "knightowl", displayName: "KnightOwl", color: "#12B8E8", text: "hello", badges: ["subscriber"], parts: undefined, ts: 42 });
 });
 
 test("emotes become image parts; text and mentions merge", () => {

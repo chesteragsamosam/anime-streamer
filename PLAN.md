@@ -1,6 +1,6 @@
 # Trixie — AI Anime Chess Streamer
 
-A web app that runs an anime VTuber ("Trixie") who plays chess live on Lichess and talks with YouTube Live chat (Twitch on hold).
+A web app that runs an anime VTuber ("Trixie") who plays chess live on Lichess and talks with Twitch and YouTube Live chat.
 
 ## Decisions
 
@@ -15,7 +15,7 @@ A web app that runs an anime VTuber ("Trixie") who plays chess live on Lichess a
 | Avatar | PNGtuber: one image per emotion, mouth open/closed synced to audio volume |
 | Language | English |
 | Persona | Teenage vibe, mocks opponents' moves, self-centered (loves saying her own name), catchphrase "All Hail Trixie, the best bot in this planet!", calls her fans "chess friends". Trash talk gets heavier when winning; she turns into a cute little kid when losing. Full spec in `server/brain/persona.md` |
-| Platform | **YouTube Live** (Twitch on hold). Read-only Google sign-in; her written replies show only on the overlay, never in YouTube chat (quota) |
+| Platform | **Twitch and YouTube Live**. Written replies appear only on the overlay. Rehearse either platform or both. |
 | Time controls | Blitz and rapid (`ACCEPT_SPEEDS`) |
 | Branding | CAISSA "Board Core": Outfit font, navy panels, Trust Blue `#1662F0`, Signal Cyan `#12B8E8` as the only signal accent |
 | Opponents | Viewers challenge her, auto-challenge online bots, admin picks manually |
@@ -48,7 +48,7 @@ A web app that runs an anime VTuber ("Trixie") who plays chess live on Lichess a
 
 ### `/admin`: control room, never captured
 - Overlay preview: the real `/overlay` in a scaled iframe, so you see exactly what OBS sees.
-- Status lights: Lichess stream, YouTube chat, Gemini, ElevenLabs, Patricia (Twitch once set up).
+- Status lights: Lichess stream, YouTube chat, Twitch, Gemini, ElevenLabs, Patricia.
 - Speech queue: pending lines with approve, edit, skip and mute-all. Has an auto-approve toggle.
 - "Say this" box, a mood override, and a persona/system prompt editor.
 - Game panel: challenge queue (viewers), auto-seek on/off plus time controls, engine strength, accept/decline, resign, offer draw, abort.
@@ -91,7 +91,7 @@ anime-streamer/
     index.ts          # custom Next server + Socket.IO
     lichess/          # bot API client, game manager, challenge queue
     engine/           # Patricia UCI wrapper
-    twitch/           # EventSub + chat send
+    twitch/           # EventSub chat and alerts
     brain/            # Gemini prompts, director, persona
     tts/              # ElevenLabs client, speech queue
   public/avatar/      # trixie_<emotion>_<open|closed>.png
@@ -102,7 +102,7 @@ anime-streamer/
 ## Build milestones
 1. ✅ **Skeleton:** Next + custom server + Socket.IO, `/overlay` (1920×1080) and `/admin`, `.env` config, speech queue with approvals, layout test buttons, Lichess bot upgrade script.
 2. ✅ **Chess:** Patricia UCI wrapper, Lichess bot client, accept challenges, play a full game, board + clocks on the overlay.
-3. ✅ **Twitch:** chat feed on the overlay, `!commands`, EventSub alerts, viewer challenge queue. (On hold.)
+3. ✅ **Twitch:** dashboard setup, dashboard and overlay chat, `!commands`, EventSub alerts, viewer challenge queue, rehearsal checks.
 3b. ✅ **YouTube:** Google sign-in, live chat on the overlay, `!commands`, Super Chat / membership / gift alerts, quota meter.
 4. ✅ **Voice + avatar:** ElevenLabs speech queue, cached voice library, PNGtuber with audio-synced lip-sync and emotions.
 5. ✅ **Brain:** Gemini/OpenAI persona, rate-limited director, commentary, chat replies, memory/diary, and optional Stockfish move explanations + after-game review.
@@ -113,7 +113,7 @@ anime-streamer/
 - Bot upgrade: run `pnpm lichess:upgrade` (shows the game count, asks for confirmation, permanent).
 - A Lichess bot account has to be a **fresh account with no games played**, upgraded through the API. Bots can't use the lobby seek. "Auto-seek" means challenging online bots through the API.
 - Patricia must be compiled for Windows (`patricia.exe`). A strength limit through UCI options or a node/time cap is needed to keep games fun.
-- Twitch follow events need a moderator-scoped token. Chat replies are sent as the bot or broadcaster account.
+- Twitch follow events need a moderator-scoped token.
 - ElevenLabs cost scales with characters. Short lines, rate limits and a session budget cap are needed.
 - Gemini output gets moderated before TTS. Trixie must never read raw chat text verbatim without filtering.
 - OBS Browser Source: enable "Control audio via OBS" so Trixie's voice lands in its own audio track.

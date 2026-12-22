@@ -66,6 +66,7 @@ export function toChatMessage(e: ChatMessageEvent, now = Date.now()): ChatMessag
   const hasEmote = parts.some((p) => p.type === "emote");
   return {
     id: e.message_id,
+    platform: "twitch",
     user: e.chatter_user_login,
     displayName: e.chatter_user_name || e.chatter_user_login,
     color: e.color || undefined,

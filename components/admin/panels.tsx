@@ -31,7 +31,7 @@ import {
 import type { StreamSocket } from "@/lib/useStream";
 import { MUSIC_TRACKS, TRACK_INFO, type MusicPick } from "@/shared/music";
 import { clipCost, type VoiceClip } from "@/shared/voice";
-import { buildRehearsalReport, pickRehearsalClip, type CheckStatus, type RehearsalReport } from "@/shared/rehearsal";
+import { buildRehearsalReport, defaultChatTarget, pickRehearsalClip, type ChatTarget, type CheckStatus, type RehearsalReport } from "@/shared/rehearsal";
 import { followerTotal } from "@/shared/info-bar";
 import { GAME_TALK_LIMITS, defaultGameTalk, talkStyle } from "@/shared/game-talk";
 import { TagBar, TaggedText } from "./voice";
@@ -56,15 +56,12 @@ const DOT: Record<string, string> = {
   error: "#B3261E",
 };
 
-/** Twitch is on hold: its light only shows once it's set up in .env. */
-export const shownServices = (state: StreamState) => SERVICES.filter((name) => name !== "twitch" || state.services.twitch.state !== "off");
-
 export function StatusPanel({ state }: { state: StreamState }) {
   return (
     <section className="card">
       <h2 className="col-head mb-3">Connections</h2>
       <ul className="space-y-2.5">
-        {shownServices(state).map((name) => {
+        {SERVICES.map((name) => {
           const s = state.services[name];
           return (
             <li key={name} className="flex items-start gap-3">
@@ -913,6 +910,7 @@ export function RehearsalPanel({
   socket: StreamSocket;
 }) {
   const [report, setReport] = useState<RehearsalReport | null>(null);
+  const [target, setTarget] = useState<ChatTarget>(() => defaultChatTarget(state));
   const [testedText, setTestedText] = useState<string | null>(null);
 
   const previewClip = report?.cachedClip ?? pickRehearsalClip(clips, state.voice.voiceId);
@@ -920,7 +918,7 @@ export function RehearsalPanel({
   const optional = report?.items.filter((i) => !i.required) ?? [];
 
   const runCheck = () => {
-    setReport(buildRehearsalReport(state, clips));
+    setReport(buildRehearsalReport(state, clips, Date.now(), target));
     setTestedText(null);
   };
 
@@ -937,15 +935,28 @@ export function RehearsalPanel({
           <h2 className="col-head">
             Rehearsal check
             <Hint>
-              Preflight summary of the engine, Lichess, YouTube, overlay, cached audio, and spend guard. Runs locally
+              Preflight summary of the engine, Lichess, Twitch and YouTube chat, overlay, cached audio, and spend guard. Runs locally
               with zero paid API calls and does not go live.
             </Hint>
           </h2>
           <p className="mt-1 text-sm text-mute">
-            Checks engine, YouTube, overlay, cached audio, and spend guard without going live or making paid calls.
+            Check chat, chess, overlay, cached audio and spending before going live.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            Chat
+            <select className="rounded-lg border border-line bg-white px-2 py-1.5" value={target}
+              onChange={(e) => {
+                setTarget(e.target.value as ChatTarget);
+                setReport(null);
+                setTestedText(null);
+              }}>
+              <option value="twitch">Twitch</option>
+              <option value="youtube">YouTube</option>
+              <option value="both">Twitch + YouTube</option>
+            </select>
+          </label>
           <button className="btn btn-primary btn-sm" onClick={runCheck}>
             {report ? "Re-run rehearsal check" : "Run rehearsal check"}
           </button>
@@ -985,7 +996,7 @@ export function RehearsalPanel({
                     <div className="min-w-0">
                       <div className="text-sm font-semibold leading-tight text-ink">{item.label}</div>
                       <div className="text-xs text-mute">{item.summary}</div>
-                      {item.detail && <div className="truncate text-[11px] text-dim">{item.detail}</div>}
+                      {item.detail && <div className="break-words text-[11px] text-dim">{item.detail}</div>}
                     </div>
                   </li>
                 ))}

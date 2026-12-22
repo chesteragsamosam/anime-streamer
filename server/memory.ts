@@ -488,12 +488,15 @@ export class Memory extends EventEmitter {
   }
 
   /** A moderator removed a message, a viewer's messages, or all of chat: she forgets the words too. */
-  removeChat(what: { id?: string; user?: string; all?: boolean }) {
+  removeChat(what: { id?: string; user?: string; all?: boolean; platform?: ChatPlatform }) {
     if (!this.started) return;
     const before = this.stream.chat.length;
-    if (what.all) this.stream.chat = [];
-    else if (what.id) this.stream.chat = this.stream.chat.filter((c) => c.id !== what.id);
-    else if (what.user) this.stream.chat = this.stream.chat.filter((c) => c.key.split(":").slice(1).join(":") !== what.user);
+    this.stream.chat = this.stream.chat.filter((c) => {
+      if (what.platform && !c.key.startsWith(`${what.platform}:`)) return true;
+      if (what.all) return false;
+      if (what.id) return c.id !== what.id;
+      return !what.user || c.key.slice(c.key.indexOf(":") + 1) !== what.user;
+    });
     if (this.stream.chat.length !== before) this.saveSoon();
   }
 

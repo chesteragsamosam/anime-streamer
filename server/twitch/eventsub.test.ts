@@ -81,8 +81,11 @@ test("session_reconnect moves to the new socket without subscribing again", () =
     assert.equal(sockets[1].url, "wss://new");
     sockets[1].send(welcome("s1"));
     assert.equal(sockets[0].closed, true);
+    sockets[0].send(note("late"));
     sockets[0].drop(); // the old one closing is not an outage
     sockets[1].send(note("n2"));
+    es.stop();
+    sockets[1].send(note("after-stop"));
     assert.deepEqual(calls, ["session s1", "note channel.follow"]);
     es.stop();
   } finally {

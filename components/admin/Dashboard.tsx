@@ -5,9 +5,9 @@ import { SERVICES, type ServiceName, type StreamState } from "@/shared/types";
 import { useStream, type StreamSocket } from "@/lib/useStream";
 import { FloatingPreview } from "./Preview";
 import { YouTubePanel } from "./youtube";
-import { AnnouncementPanel, GoalPanel, shownServices, LogPanel, MoodPanel, MoveCommentsPanel, MusicPanel, QueuePanel, RehearsalPanel, SpeechOutputPanel, StatusPanel, TestPanel, WriterChip } from "./panels";
+import { AnnouncementPanel, GoalPanel, LogPanel, MoodPanel, MoveCommentsPanel, MusicPanel, QueuePanel, RehearsalPanel, SpeechOutputPanel, StatusPanel, TestPanel, WriterChip } from "./panels";
 import { BotSettingsPanel, ChallengeSomeonePanel, LichessPanel } from "./lichess";
-import { TwitchPanel, ViewerQueuePanel } from "./twitch";
+import { TwitchChat, TwitchPanel, ViewerQueuePanel } from "./twitch";
 import { CreditsBar, CreditsPanel, GeminiUsageBar, TaggedText, VoiceLibraryPanel } from "./voice";
 import { LinesPanel } from "./lines";
 import { SpeakPanel } from "./prompt";
@@ -118,6 +118,7 @@ export function Dashboard() {
             }
             side={
               <>
+                <TwitchChat state={state} connected={connected} />
                 <QueuePanel state={state} socket={socket} />
                 <TalkModesCard state={state} socket={socket} onMore={() => setTab("talk")} />
                 <MoodPanel state={state} socket={socket} />
@@ -167,7 +168,7 @@ export function Dashboard() {
               <>
                 <StatusPanel state={state} />
                 <YouTubePanel state={state} socket={socket} />
-                {state.twitch.canConnect && <TwitchPanel state={state} socket={socket} />}
+                <TwitchPanel state={state} socket={socket} />
                 <TestPanel socket={socket} />
               </>
             }
@@ -226,7 +227,7 @@ const DOT: Record<string, string> = { ok: "#12B8E8", ready: "#1662F0", connectin
 function StatusDots({ state }: { state: StreamState }) {
   return (
     <ul className="flex items-center gap-3" aria-label="Connections">
-      {shownServices(state).map((name) => {
+      {SERVICES.map((name) => {
         const s = state.services[name];
         return (
           <li key={name} className="flex items-center gap-1.5 text-xs font-semibold text-mute" title={`${SERVICE_SHORT[name]}: ${s.state}${s.detail ? ` · ${s.detail}` : ""}`}>

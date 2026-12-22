@@ -43,8 +43,36 @@ export function pickRehearsalClip(clips: readonly VoiceClip[], voiceId: string):
   return preferred ? { id: preferred.id, text: preferred.text } : undefined;
 }
 
+export type ChatTarget = "twitch" | "youtube" | "both";
+
+export function defaultChatTarget({ services }: StreamState): ChatTarget {
+  if (services.twitch.state === "off") return "youtube";
+  return services.youtube.state === "off" ? "twitch" : "both";
+}
+
+function twitchCheck({ services, twitch }: StreamState): RehearsalItem {
+  const { state, detail } = services.twitch;
+  const item = { id: "twitch", label: "Twitch chat", required: true, detail };
+  if (state === "off") return { ...item, status: "fail", summary: "Set up Twitch in the Stream tab" };
+  if (state === "error") return { ...item, status: "fail", summary: "Twitch chat unavailable" };
+  if (state === "ready") return { ...item, status: "warn", summary: "Sign in with Connect Twitch" };
+  if (state === "connecting") return { ...item, status: "warn", summary: "Connecting to Twitch" };
+  const chat = twitch.subscriptions.find((s) => s.type === "channel.chat.message");
+  if (!twitch.login || !chat?.ok) {
+    return { ...item, status: "fail", summary: "Chat subscription unconfirmed", detail: chat?.detail ?? detail };
+  }
+  const failed = twitch.subscriptions.filter((s) => !s.ok);
+  return {
+    ...item, status: failed.length ? "warn" : "pass",
+    summary: `Listening to #${twitch.channel} as ${twitch.login}`,
+    detail: failed.length ? `Unavailable events: ${failed.map((s) => s.type).join(", ")}` : undefined,
+  };
+}
+
 /** Build a read-only rehearsal readiness report from current stream state and voice library. */
-export function buildRehearsalReport(state: StreamState, clips: readonly VoiceClip[], now = Date.now()): RehearsalReport {
+export function buildRehearsalReport(
+  state: StreamState, clips: readonly VoiceClip[], now = Date.now(), target = defaultChatTarget(state),
+): RehearsalReport {
   const { services } = state;
   const cachedClip = pickRehearsalClip(clips, state.voice.voiceId);
   const usableCount = usableClips(clips, state.voice.voiceId).length;
@@ -82,8 +110,10 @@ export function buildRehearsalReport(state: StreamState, clips: readonly VoiceCl
     items.push({ id: "lichess", label: "Lichess bot", required: true, status, summary, detail });
   }
 
-  // 3. YouTube chat (core)
-  {
+  // 3. Check only the channels selected for this rehearsal.
+  if (target !== "youtube") items.push(twitchCheck(state));
+  else items.push({ id: "twitch", label: "Twitch chat", required: false, status: "off", summary: "Outside this rehearsal" });
+  if (target !== "twitch") {
     const s = services.youtube;
     const quotaFull = state.youtube.quotaDaily > 0 && state.youtube.quotaUsed >= state.youtube.quotaDaily;
     let status: CheckStatus;
@@ -109,6 +139,8 @@ export function buildRehearsalReport(state: StreamState, clips: readonly VoiceCl
       summary = s.state === "connecting" ? "Connecting to YouTube" : "Configured, not signed in yet";
     }
     items.push({ id: "youtube", label: "YouTube chat", required: true, status, summary, detail });
+  } else {
+    items.push({ id: "youtube", label: "YouTube chat", required: false, status: "off", summary: "Outside this rehearsal" });
   }
 
   // 4. Overlay / OBS (core)
@@ -204,22 +236,6 @@ export function buildRehearsalReport(state: StreamState, clips: readonly VoiceCl
       summary = `${state.brain.provider ?? "Brain"} · ${state.brain.model}`;
     }
     items.push({ id: "brain", label: "AI brain", required: false, status, summary, detail });
-  }
-
-  // 9. Twitch (optional, on hold)
-  {
-    const s = services.twitch;
-    const status: CheckStatus =
-      s.state === "error" ? "fail" : s.state === "off" ? "off" : s.state === "ok" ? "pass" : "warn";
-    const summary =
-      status === "off"
-        ? "Optional · on hold"
-        : status === "fail"
-          ? "Twitch error"
-          : status === "pass"
-            ? `Connected${state.twitch.login ? ` as ${state.twitch.login}` : ""}`
-            : "Twitch configured, not connected";
-    items.push({ id: "twitch", label: "Twitch", required: false, status, summary, detail: s.detail });
   }
 
   const fails = items.filter((i) => i.status === "fail").length;

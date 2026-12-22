@@ -19,7 +19,7 @@ export function QuickPanel({ state, socket }: { state: StreamState; socket: Stre
   const [last, setLast] = useState<{ action: QuickAction; result: QuickResult } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waiting = state.brain.waiting ?? 0;
-  const twitchActive = state.services.twitch.state !== "off";
+  const twitchActive = state.services.twitch.state === "ok";
 
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 

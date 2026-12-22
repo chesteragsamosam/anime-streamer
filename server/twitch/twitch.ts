@@ -42,6 +42,9 @@ export class TwitchService {
   private countTimer: NodeJS.Timeout | null = null;
   private countedAt = 0;
   private running = false;
+  private generation = 0;
+  private session: string | null = null;
+  private revoked = new Map<string, string>();
 
   constructor(
     private readonly auth: TwitchAuth,
@@ -49,6 +52,7 @@ export class TwitchService {
     private readonly commands: Commands,
     /** Chat messages that aren't !commands (from this channel, not Trixie): the brain may answer. */
     private readonly onTalk: (message: ChatMessage) => void = () => {},
+    connect?: ConstructorParameters<typeof EventSubSocket>[1],
   ) {
     this.helix = new Helix(auth);
     this.socket = new EventSubSocket({
@@ -56,10 +60,16 @@ export class TwitchService {
       onNotification: (type, ev) => this.onNotification(type, ev),
       onRevocation: (type, status) => {
         log.warn("twitch", `Twitch stopped sending ${type} (${status})`);
-        this.setSubscription(type, false, status);
+        this.revoked.set(type, status);
+        const { subscriptions } = store.state.twitch;
+        if (subscriptions.length) this.publishSubscriptions(subscriptions);
       },
-      onDown: (detail) => store.setService("twitch", { state: "connecting", detail: `EventSub ${detail}` }),
-    });
+      onDown: (detail) => {
+        this.session = null;
+        store.setTwitch({ subscriptions: [] });
+        store.setService("twitch", { state: "connecting", detail: `EventSub ${detail}` });
+      },
+    }, connect);
   }
 
   get connected() {
@@ -73,20 +83,25 @@ export class TwitchService {
       return;
     }
     this.running = true;
+    const generation = ++this.generation;
     store.setService("twitch", { state: "connecting", detail: "Checking the Twitch login" });
     try {
-      this.me = await this.auth.check();
+      const me = await this.auth.check();
+      if (generation !== this.generation) return;
+      this.me = me;
       const missing = missingScopes(this.me.scopes);
       if (missing.length) log.warn("twitch", `The Twitch login is missing ${missing.join(", ")}. Press Connect Twitch again to fix.`);
       if (this.me.login === this.channel) {
         this.broadcasterId = this.me.userId;
       } else {
         const ch = await this.helix.user(this.channel);
+        if (generation !== this.generation) return;
         if (!ch) throw new Error(`No Twitch channel called "${this.channel}" (TWITCH_CHANNEL)`);
         this.broadcasterId = ch.id;
         log.warn("twitch", `Signed in as ${this.me.login}, not ${this.channel}: follows and subs only work when signed in as the channel`);
       }
     } catch (err) {
+      if (generation !== this.generation) return;
       this.running = false;
       this.me = null;
       const detail = errText(err);
@@ -106,10 +121,11 @@ export class TwitchService {
   private async recount(now = false) {
     if (!this.connected || !this.broadcasterId) return;
     if (!now && (!store.state.goal.on || Date.now() - this.countedAt < COUNT_EVERY_MS)) return;
+    const generation = this.generation;
     this.countedAt = Date.now();
     try {
       const total = await this.helix.followerTotal(this.broadcasterId);
-      if (this.connected) store.setFollowers({ twitch: total });
+      if (generation === this.generation) store.setFollowers({ twitch: total });
     } catch (err) {
       log.warn("twitch", `Couldn't check the follower count: ${errText(err)}`);
     }
@@ -126,7 +142,9 @@ export class TwitchService {
     if (known !== undefined) return known;
     if (!this.connected || !this.broadcasterId) return false;
     try {
+      const generation = this.generation;
       const yes = await this.helix.follows(this.broadcasterId, userId);
+      if (generation !== this.generation) return false;
       this.follows.set(userId, yes);
       return yes;
     } catch (err) {
@@ -136,6 +154,12 @@ export class TwitchService {
   }
 
   stop() {
+    this.generation++;
+    this.session = null;
+    this.broadcasterId = null;
+    this.follows.clear();
+    store.setTwitch({ login: undefined, subscriptions: [] });
+    store.setFollowers({ twitch: undefined });
     this.running = false;
     this.socket.stop();
     if (this.validateTimer) clearInterval(this.validateTimer);
@@ -155,16 +179,17 @@ export class TwitchService {
   signOut() {
     this.stop();
     this.auth.signOut();
-    store.setTwitch({ login: undefined, subscriptions: [] });
-    store.setFollowers({ twitch: undefined });
     store.setService("twitch", { state: "ready", detail: "Signed out. Press Connect Twitch in the dashboard." });
     log.info("twitch", "Signed out of Twitch");
   }
 
   private async revalidate() {
+    const generation = this.generation;
     try {
-      this.me = await this.auth.check();
+      const me = await this.auth.check();
+      if (generation === this.generation) this.me = me;
     } catch (err) {
+      if (generation !== this.generation) return;
       log.error("twitch", errText(err));
       if (err instanceof TwitchAuthError && err.needsSignIn) {
         this.stop();
@@ -177,6 +202,9 @@ export class TwitchService {
 
   private async subscribeAll(sessionId: string) {
     if (!this.me || !this.broadcasterId) return;
+    this.session = sessionId;
+    this.revoked.clear();
+    store.setTwitch({ subscriptions: [] });
     store.setService("twitch", { state: "connecting", detail: "Subscribing to chat and alerts" });
     const results: TwitchSubscriptionStatus[] = await Promise.all(
       SUBSCRIPTIONS.map(async (sub) => {
@@ -184,28 +212,32 @@ export class TwitchService {
           await this.helix.subscribe(sessionId, sub.type, sub.version, conditionFor(sub.condition, this.broadcasterId!, this.me!.userId));
           return { type: sub.type, ok: true };
         } catch (err) {
-          if (err instanceof HelixError && err.status === 409) return { type: sub.type, ok: true };
           const detail = err instanceof HelixError ? `${err.status} ${err.detail}` : errText(err);
           return { type: sub.type, ok: false, detail };
         }
       }),
     );
+    if (this.session !== sessionId) return;
+    this.publishSubscriptions(results);
+  }
+
+  private publishSubscriptions(subscriptions: TwitchSubscriptionStatus[]) {
+    if (!this.me) return;
+    const results = subscriptions.map((sub) => this.revoked.has(sub.type)
+      ? { type: sub.type, ok: false, detail: this.revoked.get(sub.type) }
+      : sub);
     store.setTwitch({ subscriptions: results });
     const failed = results.filter((r) => !r.ok);
     for (const f of failed) log.warn("twitch", `Couldn't subscribe to ${f.type}: ${f.detail}`);
     const chatOk = results.find((r) => r.type === "channel.chat.message")?.ok;
     if (!chatOk) {
-      store.setService("twitch", { state: "error", detail: "Couldn't read chat; see the logs" });
+      store.setService("twitch", { state: "error", detail: "Twitch chat unavailable. Check permissions and sign in again." });
       return;
     }
     store.setService("twitch", {
       state: "ok",
-      detail: `#${this.channel} as ${this.me.login}${failed.length ? ` · ${failed.length} alert type${failed.length === 1 ? "" : "s"} unavailable` : ""}`,
+      detail: `#${this.channel} as ${this.me.login}${failed.length ? ` · ${failed.length} event type${failed.length === 1 ? "" : "s"} unavailable` : ""}`,
     });
-  }
-
-  private setSubscription(type: string, ok: boolean, detail?: string) {
-    store.setTwitch({ subscriptions: store.state.twitch.subscriptions.map((s) => (s.type === type ? { type, ok, detail } : s)) });
   }
 
   private onNotification(type: string, event: unknown) {
@@ -215,13 +247,13 @@ export class TwitchService {
         this.onChat(ev as unknown as ChatMessageEvent);
         return;
       case "channel.chat.message_delete":
-        store.removeChat(String(ev.message_id));
+        store.removeChat(String(ev.message_id), "twitch");
         return;
       case "channel.chat.clear_user_messages":
-        store.removeChatByUser(String(ev.target_user_login));
+        store.removeChatByUser(String(ev.target_user_login), "twitch");
         return;
       case "channel.chat.clear":
-        store.clearChat();
+        store.clearChat("twitch");
         return;
     }
     const alert = toAlert(type, ev);

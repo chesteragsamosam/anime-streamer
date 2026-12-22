@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { StreamState, ViewerQueueSettings } from "@/shared/types";
 import { QueueTag } from "@/components/overlay/QueueTag";
 import type { StreamSocket } from "@/lib/useStream";
@@ -32,6 +32,52 @@ function useTick(ms: number) {
   }, [ms]);
 }
 
+/** Only real EventSub messages carry this explicit platform. Test fixtures stay out. */
+export function TwitchChat({ state, connected }: { state: StreamState; connected: boolean }) {
+  const { twitch } = state;
+  const service = state.services.twitch;
+  const live = connected && service.state === "ok";
+  const messages = state.chat.filter((m) => m.platform === "twitch");
+  const feed = useRef<HTMLUListElement>(null);
+  const follow = useRef(true);
+  const latest = messages.at(-1)?.id;
+  useEffect(() => {
+    const list = feed.current;
+    if (list && follow.current) list.scrollTop = list.scrollHeight;
+    if (!list) follow.current = true;
+  }, [latest, live]);
+
+  return (
+    <section className="card">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="col-head">Twitch chat</h2>
+        <a className="text-sm font-semibold underline underline-offset-2" href="#stream">
+          {twitch.canConnect ? "Connection settings" : "Set up Twitch"}
+        </a>
+      </div>
+      <p className="mt-1 text-sm text-mute" role="status">
+        {!connected ? "Dashboard offline" : live ? `Listening to #${twitch.channel}` :
+          !twitch.canConnect ? "Connect your channel from the Stream tab." : service.detail ?? "Waiting for Twitch"}
+      </p>
+      {live && (messages.length ? (
+        <ul ref={feed} role="log" aria-label="Twitch messages" tabIndex={0}
+          className="mt-3 max-h-72 space-y-2 overflow-y-auto rounded-xl bg-cloud p-3 text-sm [overflow-wrap:anywhere]"
+          onScroll={({ currentTarget: list }) => {
+            follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
+          }}>
+          {messages.map((m) => (
+            <li key={m.id}>
+              <time className="mr-2 text-xs tabular-nums text-mute">{new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+              <strong className="mr-2 text-ink">{m.displayName}</strong>
+              {m.text}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-3 rounded-xl bg-cloud p-3 text-sm text-mute">Waiting for the first message…</p>)}
+    </section>
+  );
+}
+
 export function TwitchPanel({ state, socket }: Props) {
   const { twitch } = state;
   const service = state.services.twitch;
@@ -55,6 +101,9 @@ export function TwitchPanel({ state, socket }: Props) {
         </a>
       </div>
 
+      {twitch.canConnect && <p role="status" className="mb-3 text-sm text-mute">
+        {service.state === "ok" ? <a href="#live" className="font-semibold underline">View live Twitch chat</a> : service.detail}
+      </p>}
       {!twitch.canConnect ? (
         <div className="space-y-2 text-sm text-mute">
           <p>
@@ -90,7 +139,7 @@ export function TwitchPanel({ state, socket }: Props) {
             </ul>
           )}
           {failed.some((s) => s.type.startsWith("channel.sub")) && (
-            <p className="text-sm text-mute">Subs need a Twitch Affiliate or Partner channel; everything else works without.</p>
+            <p className="text-sm text-mute">Check subscription permissions and channel eligibility for sub alerts.</p>
           )}
           <div className="flex flex-wrap gap-2">
             <a className="btn btn-quiet btn-sm" href={connectHref}>

@@ -100,6 +100,7 @@ export class EventSubSocket {
   }
 
   private onMessage(ws: Socket, raw: string) {
+    if (this.stopped || (ws !== this.ws && ws !== this.next)) return;
     let msg: EventSubMessage;
     try {
       msg = JSON.parse(raw) as EventSubMessage;

@@ -48,7 +48,7 @@ export function registerSockets(io: IO, { bot, twitch, youtube, viewerQueue, bra
     if (bot) void fn(bot);
     else log.warn("lichess", "Lichess isn't set up: add LICHESS_TOKEN to .env and restart");
   };
-  const quickLines = new QuickLines({ twitchActive: () => store.state.services.twitch.state !== "off" });
+  const quickLines = new QuickLines({ twitchActive: () => store.state.services.twitch.state === "ok" });
 
   /**
    * A library line, said as you asked. A saved clip (made here or imported) plays as it is, free.

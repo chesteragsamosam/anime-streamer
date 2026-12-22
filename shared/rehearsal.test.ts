@@ -27,7 +27,7 @@ function makeState(over: Partial<StreamState> = {}): StreamState {
     engine: { state: "ok" },
     stockfish: { state: "off", detail: "Optional" },
     youtube: { state: "ready" },
-    twitch: { state: "off", detail: "On hold" },
+    twitch: { state: "off" },
     gemini: { state: "off", detail: "Optional" },
     elevenlabs: { state: "ready" },
   };
@@ -115,6 +115,42 @@ test("healthy rehearsal state with optional services off yields ready and marks 
     assert.equal(item?.status, "off", id);
     assert.equal(item?.required, false, id);
   }
+});
+
+test("Twitch alone can pass without YouTube, but both selected require both", () => {
+  const state = makeState();
+  state.services.youtube = { state: "off" };
+  state.services.twitch = { state: "ok" };
+  state.twitch.login = "trixie_tal";
+  state.twitch.subscriptions = [{ type: "channel.chat.message", ok: true }];
+  const report = buildRehearsalReport(state, [makeClip()]);
+  assert.equal(report.verdict, "ready");
+  assert.equal(report.items.find((i) => i.id === "twitch")?.required, true);
+  assert.equal(buildRehearsalReport(state, [makeClip()], 1, "both").verdict, "blocked");
+  state.services.youtube = { state: "error" };
+  assert.equal(buildRehearsalReport(state, [makeClip()], 1, "twitch").verdict, "ready");
+  assert.equal(buildRehearsalReport(state, [makeClip()]).verdict, "blocked");
+});
+
+test("Twitch readiness requires a current chat subscription and reports partial event failures", () => {
+  const state = makeState();
+  const check = () => buildRehearsalReport(state, [makeClip()], 1, "twitch").verdict;
+  assert.equal(check(), "blocked");
+  state.services.twitch = { state: "ready" };
+  assert.equal(check(), "attention");
+  state.services.twitch = { state: "connecting" };
+  assert.equal(check(), "attention");
+  state.services.twitch = { state: "ok" };
+  state.twitch.login = "trixie_tal";
+  assert.equal(check(), "blocked");
+  state.twitch.subscriptions = [{ type: "channel.chat.message", ok: false }];
+  assert.equal(check(), "blocked");
+  state.twitch.subscriptions[0].ok = true;
+  state.twitch.subscriptions.push({ type: "channel.follow", ok: false });
+  assert.equal(check(), "attention");
+  state.services.twitch = { state: "error" };
+  assert.equal(check(), "blocked");
+  assert.equal(buildRehearsalReport(state, [makeClip()], 1, "youtube").verdict, "ready");
 });
 
 test("real failures on optional services block rehearsal while off does not", () => {
